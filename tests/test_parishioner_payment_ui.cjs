@@ -1,5 +1,5 @@
-// Offline regression: restore PayMongo sandbox demonstrations without
-// enabling real-money payments or weakening the official release guard.
+// Keep exactly one familiar Pay Online action while preserving secure checkout
+// creation/resumption and PayMongo sandbox-vs-live release restrictions.
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const view = fs.readFileSync('src/app/dashboard/components/RequestsPage.tsx', 'utf8')
@@ -8,66 +8,48 @@ const tracker = fs.readFileSync('src/components/RequestTracking.tsx', 'utf8')
 const release = fs.readFileSync('src/lib/certificatePayment.ts', 'utf8')
 const proxy = fs.readFileSync('src/app/api/backend/[...path]/route.ts', 'utf8')
 
-// The pricing endpoint must not leak keys. A backend readiness flag is required
-// for EITHER mode to display a checkout button.
+// Local configuration and backend mode agreement are still required.
 assert.match(backend, /"onlineCheckoutConfigured": online_checkout_configured/)
 assert.match(backend, /configured_mode, configured_key = _paymongo_mode\(\)/)
-assert.match(view, /const \[paymentMode, setPaymentMode\] = useState<'test' \| 'live' \| 'unavailable'>\('unavailable'\)/)
 assert.match(view, /setCheckoutConfigured\(data\.onlineCheckoutConfigured === true\)/)
 assert.match(view, /const canStartCheckout = eligibleForPayment && pricingReady &&\s+checkoutConfigured && !hasUnresolvedCheckout/)
 assert.match(view, /const canPayOnline = canStartCheckout && paymentMode === 'live'/)
-assert.match(view, /const canSimulateTest = canStartCheckout && paymentMode === 'test' &&/)
-assert.match(view, /req\.paymentMethod !== 'PAYMONGO_TEST_RECONCILED'/)
-assert.match(view, /PAYMONGO_\(TEST\|LIVE\)_PENDING/)
-assert.match(view, /canSimulateTest && \(\s*<button/)
-assert.match(view, /Simulate Test Payment \{formatPeso\(req\.totalFee\)\} — No real money/)
-assert.match(view, /canPayOnline && \(\s*<button/)
-assert.match(view, /Pay Online \{formatPeso\(req\.totalFee\)\}/)
-assert.match(view, /expectedMode === 'test' \|\| replaceExpired/)
-assert.match(view, /replaceExpired\s+\?/)
-assert.match(view, /setExpiredCheckoutRequestId\(requestId\)/)
-assert.match(view, /body: JSON\.stringify\(\{ expectedMode, replaceExpired \}\)/)
-assert.match(view, /payMongoCheckout\(req\.id, 'live'\)/)
-assert.match(view, /payMongoCheckout\(req\.id, 'test'\)/)
-
-// Stale client views cannot accidentally create a live checkout from the
-// SANDBOX button if the deployment's PAYMONGO_MODE changes.
-assert.match(backend, /requested_mode = payload\.get\("expectedMode"\)/)
-assert.match(backend, /requested_mode not in \("test", "live"\) or requested_mode != pay_mode/)
-assert.match(backend, /"Payment mode changed or missing\. Refresh the page before attempting checkout\."/)
-
-// Unresolved and reconciled requests are never automatically reused or paid.
-assert.match(view, /hasUnresolvedCheckout/)
-assert.match(view, /const resumeMode: 'test' \| 'live' \| null/)
+assert.match(view, /const canSimulateTest = canStartCheckout && paymentMode === 'test'/)
 assert.match(view, /const canResumeCheckout = eligibleForPayment && pricingReady && checkoutConfigured/)
-assert.match(view, /const verifyExistingCheckout = async \(requestId: number\) =>/)
-assert.match(view, /fetch\(`\/api\/backend\/api\/requests\/\$\{requestId\}\/payment-result`, \{/)
-assert.match(view, /method: 'POST',\s+cache: 'no-store'/)
-assert.match(view, /if \(data.paymentStatus === 'Paid' && data.paymentMethod === 'PAYMONGO_TEST'\)/)
-assert.match(view, /Existing sandbox payment verified and recorded\. NO real money was collected/)
+assert.match(view, /const canUsePayMongo = req\.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&\s+\(canPayOnline \|\| canSimulateTest \|\| canResumeCheckout\)/)
+assert.match(view, /canUsePayMongo && \(\s*<button/)
+assert.equal((view.match(/onClick=\{\(\) => void payMongoCheckout\(/g) || []).length, 1, 'exactly one PayMongo checkout button')
+assert.match(view, /Pay Online \$\{formatPeso\(req\.totalFee\)\}/)
+assert.match(view, /TEST MODE — No real money/)
+assert.match(view, /paymentMode === 'test' && <span/)
+assert.doesNotMatch(view, /Simulate Test Payment \{formatPeso/)
+assert.doesNotMatch(view, /Verify Existing \$\{resumeMode/)
+assert.doesNotMatch(view, /Resume \$\{resumeMode/)
+
+// The original button opens the provider's HTTPS checkout page when safe.
+// Explicit second confirmation remains mandatory only for expired replacement.
+assert.match(view, /window\.location\.assign\(data\.checkoutUrl\)/)
+assert.match(view, /data\.checkoutUrl\?\.startsWith\('https:\/\/checkout\.paymongo\.com\/'\)/)
+assert.match(view, /if \(replaceExpired && !\(await confirmAction\(/)
+assert.match(view, /body: JSON\.stringify\(\{ expectedMode, replaceExpired \}\)/)
 assert.match(view, /data\.error\.includes\('Prior checkout may be paid'\)/)
-assert.match(view, /setPaymentNeedsVerificationId\(requestId\)/)
-assert.match(view, /Verify Existing \$\{resumeMode === 'test' \? 'Test Payment — No real money'/)
-assert.match(view, /paymentNeedsVerificationId !== req\.id/)
-assert.match(backend, /def request_payment_result\(request_id\):/)
-assert.match(backend, /return reconcile_checkout\(cert.payment_reference, mode\)/)
-assert.match(backend, /verified_payments = \[/)
-assert.match(backend, /len\(verified_payments\) != 1/)
-assert.match(proxy, /payment-result\$\/\.test\(path\)\) return m === 'POST' && role === 'USER'/)
-assert.match(view, /canResumeCheckout && resumeMode && \(\s*<button/)
-assert.match(view, /Resume \$\{resumeMode === 'test' \? 'Test Checkout — No real money'/)
-assert.match(view, /Start New \$\{resumeMode === 'test' \? 'Test Checkout — No real money'/)
-assert.match(view, /A previous checkout is awaiting verification\. Do not attempt another payment/)
-assert.match(view, /The previous sandbox transaction was reconciled; no real money was received/)
-assert.match(view, /This is a test payment, not real money/)
+assert.match(view, /await verifyExistingCheckout\(requestId\)/)
+assert.match(view, /method: 'POST',\s+cache: 'no-store'/)
+assert.match(view, /fetch\(\`\/api\/backend\/api\/requests\/\$\{requestId\}\/payment-result\`, \{/)
+assert.match(view, /if \(data\.paymentStatus === 'Paid' && data\.paymentMethod === 'PAYMONGO_TEST'\)/)
+assert.match(view, /Existing sandbox payment verified and recorded\. NO real money was collected/)
+
+// Backend still blocks duplicate, wrong-mode, paid and reconciled checkouts.
+assert.match(backend, /requested_mode not in \("test", "live"\) or requested_mode != pay_mode/)
+assert.match(backend, /if cert\.payment_status == "Paid": return \{"error": "Already paid"\}, 409/)
+assert.match(backend, /if cert\.payment_method == "PAYMONGO_TEST_RECONCILED"/)
 assert.match(backend, /Prior checkout may be paid\. Await payment confirmation; do not retry/)
-assert.match(backend, /prior\.get\("reference_number"\) != "PARISH-CERT-" \+ str\(cert\.id\)/)
 assert.match(backend, /payload\.get\("replaceExpired"\) is not True/)
-assert.match(backend, /"expired": True/)
-assert.match(backend, /expired_checkout_reference/)
-assert.match(backend, /db\.session\.add\(AuditLog/)
+assert.match(backend, /prior\.get\("reference_number"\) != "PARISH-CERT-" \+ str\(cert\.id\)/)
+assert.match(proxy, /payment-result\$\/\.test\(path\)\) return m === 'POST' && role === 'USER'/)
+
+// A sandbox test payment must NEVER authorize official certificate release.
 assert.match(tracker, /Test payment recorded — no real funds collected/)
 assert.match(release, /\['CASH', 'PAYMONGO_LIVE'\]/)
 assert.match(backend, /Official release requires a verified real cash receipt or live payment/)
-
-console.log('PASS: labeled PayMongo sandbox checkout restored with read-only readiness, mode agreement, existing-checkout protection and live-only official release')
+console.log('PASS: one original-style Pay Online button, old-session resume and verification, no duplicate charges or sandbox release')

@@ -37,6 +37,10 @@ class RequestIdentityTests(unittest.TestCase):
                      get_certificate_fees=lambda: {'baptismal': 100, 'ownership': 0, 'land_agreement': 0, 'urgent': 0})
         load_function('request_metadata', scope)
         load_function('serialize_request', scope)
+        # The scoped list endpoint now uses a side-effect-free optional cutoff.
+        # Keep the existing SQLite request integration test exercising it.
+        scope['app'] = app
+        load_function('_active_request_archive_cutoff', scope)
         app.add_url_rule('/requests', methods=['GET'], view_func=load_function('api_get_requests', scope))
         app.add_url_rule('/requests', methods=['POST'], view_func=load_function('api_create_request', scope))
         self.client = app.test_client()

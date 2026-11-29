@@ -1275,7 +1275,7 @@ if (
                             Hide From My History
                           </button>
                         )}
-                        {canUsePayMongo && paymentMode !== 'unavailable' && (
+                        {canUsePayMongo && (
                           <button
                             type="button"
                             disabled={verifyingCheckoutId !== null}

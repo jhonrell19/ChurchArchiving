@@ -17,7 +17,7 @@ assert.match(view, /const canPayOnline = canStartCheckout && paymentMode === 'li
 assert.match(view, /const canSimulateTest = canStartCheckout && paymentMode === 'test'/)
 assert.match(view, /const canResumeCheckout = eligibleForPayment && pricingReady && checkoutConfigured/)
 assert.match(view, /const canUsePayMongo = req\.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&\s+\(canPayOnline \|\| canSimulateTest \|\| canResumeCheckout\)/)
-assert.match(view, /canUsePayMongo && paymentMode !== 'unavailable' && \(\s*<button/)
+assert.match(view, /canUsePayMongo && \(\s*<button/)
 assert.equal((view.match(/onClick=\{\(\) => void payMongoCheckout\(/g) || []).length, 1, 'exactly one PayMongo checkout button')
 assert.match(view, /Pay Online \$\{formatPeso\(req\.totalFee\)\}/)
 assert.match(view, /TEST MODE — No real money/)

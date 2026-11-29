@@ -580,10 +580,11 @@ if (
     expectedMode: 'test' | 'live',
     replaceExpired = false
   ) => {
-    if ((expectedMode === 'test' || replaceExpired) && !(await confirmAction(
-      replaceExpired
-        ? `PayMongo confirmed the earlier ${expectedMode.toUpperCase()} checkout expired. Start a NEW ${expectedMode === 'test' ? 'TEST checkout (NO real money)' : 'LIVE checkout'} for the SAME certificate request? The old reference remains in the audit history.`
-        : 'Continue with a PayMongo SANDBOX checkout? This is a simulation and collects NO real money. Official certificate release stays blocked.'
+    // New or active sessions open the PayMongo page directly, just as the
+    // original payment button did. Only replacing an expired provider session
+    // requires a second confirmation because that creates a new checkout ID.
+    if (replaceExpired && !(await confirmAction(
+      `PayMongo confirmed the earlier ${expectedMode.toUpperCase()} checkout expired. Start a NEW ${expectedMode === 'test' ? 'TEST checkout (NO real money)' : 'LIVE checkout'} for the SAME certificate request? The old reference remains in the audit history.`
     ))) return
     try {
       const res = await fetch(`/api/backend/api/requests/${requestId}/paymongo-checkout`, {
@@ -595,10 +596,11 @@ if (
       if (!res.ok) {
         if (data.expired === true && !replaceExpired) {
           setExpiredCheckoutRequestId(requestId)
-          toast.warning('PayMongo confirmed the old session expired. Select Start New Checkout to confirm a replacement for this same certificate request.')
+          toast.warning('PayMongo confirmed the earlier session expired. Click Pay Online again to confirm a replacement for this same certificate request.')
         } else if (typeof data.error === 'string' && data.error.includes('Prior checkout may be paid')) {
           setPaymentNeedsVerificationId(requestId)
-          toast.warning('PayMongo reports a prior paid attempt. Use Verify Existing Payment instead of opening another checkout.')
+          // This is a payment verification, NOT a second checkout attempt.
+          await verifyExistingCheckout(requestId)
         } else {
           toast.error(data.error || 'Checkout unavailable. The existing request was not changed.')
         }
@@ -1095,6 +1097,10 @@ if (
                   : req.paymentMethod === 'PAYMONGO_LIVE_PENDING' ? 'live' : null
                 const canResumeCheckout = eligibleForPayment && pricingReady && checkoutConfigured &&
                   Boolean(req.paymentReference?.startsWith('cs_')) && resumeMode === paymentMode
+                // One original-style Pay Online action. The server determines
+                // whether to create, resume, or verify the existing checkout.
+                const canUsePayMongo = req.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&
+                  (canPayOnline || canSimulateTest || canResumeCheckout)
 
                 const canDownload =
                   Boolean(req.generatedFile) &&
@@ -1182,10 +1188,10 @@ if (
                             {hasUnresolvedCheckout
                               ? canResumeCheckout
                                 ? paymentNeedsVerificationId === req.id
-                                  ? 'PayMongo reports a prior paid attempt. Verify the existing payment before any further checkout.'
+                                  ? 'PayMongo reported a previous payment attempt. Click Pay Online to verify it before any new checkout.'
                                 : expiredCheckoutRequestId === req.id
-                                  ? 'PayMongo reports that the earlier checkout expired. Confirm a replacement for this same request; do not pay twice.'
-                                  : 'An earlier checkout exists. Use Resume Checkout to reopen that SAME PayMongo session; do not start a separate payment.'
+                                  ? 'The previous PayMongo session expired. Click Pay Online again to confirm a replacement for this same request.'
+                                  : 'An earlier checkout exists. Pay Online will reopen the same PayMongo checkout, not create a second one.'
                                 : 'A previous checkout is awaiting verification. Do not attempt another payment; contact the parish office.'
                               : canPayOnline
                                 ? 'Your request is approved. Verified PayMongo live checkout is available.'
@@ -1206,10 +1212,10 @@ if (
                             {hasUnresolvedCheckout
                               ? canResumeCheckout
                                 ? paymentNeedsVerificationId === req.id
-                                  ? 'A payment attempt may have succeeded. Click Verify Existing Payment; do not open another checkout.'
+                                  ? 'A payment attempt may have succeeded. Pay Online will verify the existing payment without charging again.'
                                 : expiredCheckoutRequestId === req.id
-                                  ? 'The prior PayMongo session was confirmed expired. You may explicitly start a replacement for this same request.'
-                                  : 'Your document is ready; reopen the SAME PayMongo checkout using Resume Checkout. No new session is created if it is still active.'
+                                  ? 'The prior PayMongo session expired. Click Pay Online to confirm a replacement for the same request.'
+                                  : 'Your document is ready. Pay Online reopens the same PayMongo checkout when it is still active.'
                                 : 'Your document is prepared, but an earlier checkout is still unverified. Do not retry payment; contact parish staff.'
                               : canPayOnline
                                 ? 'Your document is prepared. Complete the approved live payment before release.'
@@ -1269,53 +1275,21 @@ if (
                             Hide From My History
                           </button>
                         )}
-                        {canResumeCheckout && resumeMode && (
+                        {canUsePayMongo && paymentMode !== 'unavailable' && (
                           <button
                             type="button"
                             disabled={verifyingCheckoutId !== null}
-                            onClick={() => void verifyExistingCheckout(req.id)}
-                            className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 font-display text-[12px] font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-                            aria-label={`Verify existing ${resumeMode} payment for request IFI-REQ-${String(req.id).padStart(4, '0')}`}
+                            onClick={() => void payMongoCheckout(
+                              req.id, paymentMode, expiredCheckoutRequestId === req.id
+                            )}
+                            className="inline-flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg bg-emerald-600 px-4 py-2 font-display text-[12px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+                            aria-label={`Pay Online ${formatPeso(req.totalFee)} via PayMongo for request IFI-REQ-${String(req.id).padStart(4, '0')}${paymentMode === 'test' ? '; TEST MODE, no real money' : ''}`}
                           >
-                            <i className="ti ti-shield-check text-[16px]" aria-hidden="true" />
-                            {verifyingCheckoutId === req.id
-                              ? 'Verifying payment…'
-                              : `Verify Existing ${resumeMode === 'test' ? 'Test Payment — No real money' : 'Live Payment'}`}
-                          </button>
-                        )}
-                        {canResumeCheckout && resumeMode && paymentNeedsVerificationId !== req.id && (
-                          <button
-                            type="button"
-                            onClick={() => void payMongoCheckout(req.id, resumeMode, expiredCheckoutRequestId === req.id)}
-                            className="inline-flex min-h-11 items-center gap-2 rounded-lg border-2 border-amber-600 bg-amber-50 px-4 py-2 font-display text-[12px] font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
-                            aria-label={`${expiredCheckoutRequestId === req.id ? 'Start replacement' : 'Resume existing'} ${resumeMode} checkout for request IFI-REQ-${String(req.id).padStart(4, '0')}`}
-                          >
-                            <i aria-hidden="true" className="ti ti-refresh text-[16px]" />
-                            {expiredCheckoutRequestId === req.id
-                              ? `Start New ${resumeMode === 'test' ? 'Test Checkout — No real money' : 'Live Checkout'}`
-                              : `Resume ${resumeMode === 'test' ? 'Test Checkout — No real money' : 'Existing Live Checkout'}`}
-                          </button>
-                        )}
-                        {canSimulateTest && (
-                          <button
-                            type="button"
-                            onClick={() => void payMongoCheckout(req.id, 'test')}
-                            className="inline-flex min-h-11 items-center gap-2 rounded-lg border-2 border-amber-600 bg-amber-50 px-4 py-2 font-display text-[12px] font-semibold text-amber-950 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
-                            aria-label={`Simulate test payment for request IFI-REQ-${String(req.id).padStart(4, '0')}; no real money`}
-                          >
-                            <i className="ti ti-flask text-[16px]" aria-hidden="true" />
-                            Simulate Test Payment {formatPeso(req.totalFee)} — No real money
-                          </button>
-                        )}
-
-                        {canPayOnline && (
-                          <button
-                            type="button"
-                            onClick={() => void payMongoCheckout(req.id, 'live')}
-                            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-display text-[11px] tracking-wider px-4 py-2 rounded-lg transition-colors"
-                          >
-                            <i className="ti ti-credit-card text-[14px]" />
-                            Pay Online {formatPeso(req.totalFee)}
+                            <span className="inline-flex items-center gap-2">
+                              <i className="ti ti-credit-card text-[16px]" aria-hidden="true" />
+                              {verifyingCheckoutId === req.id ? 'Verifying previous payment…' : `Pay Online ${formatPeso(req.totalFee)}`}
+                            </span>
+                            {paymentMode === 'test' && <span className="text-[10px]">TEST MODE — No real money</span>}
                           </button>
                         )}
 

@@ -2924,6 +2924,26 @@ def api_create_request():
 
 
 
+def _active_request_archive_cutoff():
+    """Hide older requests in active queues without modifying records.
+
+    A human operator chooses the cutoff from a read-only database snapshot.
+    Request IDs remain immutable; new requests get higher IDs and remain
+    visible. Setting 0 or removing the setting restores the full lists.
+    """
+    raw = os.getenv("PARISH_REQUEST_ARCHIVE_THROUGH_ID", "").strip()
+    if not raw:
+        return 0
+    if not (raw.isascii() and raw.isdigit() and len(raw) <= 10):
+        app.logger.error("Invalid PARISH_REQUEST_ARCHIVE_THROUGH_ID; request cutoff disabled.")
+        return 0
+    value = int(raw)
+    if value > 2147483647:
+        app.logger.error("PARISH_REQUEST_ARCHIVE_THROUGH_ID exceeds supported ID range; cutoff disabled.")
+        return 0
+    return value
+
+
 @app.route("/api/requests", methods=["GET"])
 
 def api_get_requests():
@@ -3058,6 +3078,12 @@ def api_get_requests():
             }, 403
 
 
+
+        # Limit only the active queues. No payment, audit, archive, or PDF
+        # record is changed. Filtering occurs BEFORE search/count/pagination.
+        archive_through_id = _active_request_archive_cutoff()
+        if archive_through_id:
+            query = query.filter(CertificateRequest.id > archive_through_id)
 
         term = request.args.get("q", "").strip()
         if term and role != "USER":

@@ -78,6 +78,16 @@ class RequestIdentityTests(unittest.TestCase):
         self.uid = 2
         self.assertEqual(self.client.get('/requests?page=1').json['requests'], [])
         self.assertEqual(self.client.post('/requests', json={**payload, 'motherFullName': 'Rosa Sample'}).status_code, 201)
+        # Actual in-memory SQLAlchemy integration: historical rows are
+        # preserved but excluded from BOTH role lists, counts and search.
+        with patch.dict(os.environ, PARISH_REQUEST_ARCHIVE_THROUGH_ID='1'):
+            mine = self.client.get('/requests?page=1').json
+            self.assertEqual([r['id'] for r in mine['requests']], [2])
+            self.role = 'STAFF'
+            office = self.client.get('/requests?page=1').json
+            self.assertEqual([r['id'] for r in office['requests']], [2])
+            self.assertEqual(office['counts'], {'Pending': 1})
+            self.assertEqual(self.client.get('/requests?q=dela%20cruz&page=1').json['requests'], [])
         self.role = 'STAFF'
         data = self.client.get('/requests?q=dela%20cruz&page=1').json
         self.assertEqual(data['counts'], {'Pending': 1})

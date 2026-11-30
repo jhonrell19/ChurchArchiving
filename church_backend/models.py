@@ -315,6 +315,21 @@ class CertificateIdentity(db.Model):
     verified_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
 
 
+class CertificateRelease(db.Model):
+    """Who physically received the signed, dry-sealed certificate.
+
+    Created only by the Staff release action; never edited (append-only
+    trigger in deploy/migrations/20261130_certificate_release.sql).
+    """
+    request_id = db.Column(db.Integer, db.ForeignKey("certificate_request.id"), primary_key=True)
+    released_to_name = db.Column(db.Text, nullable=False)
+    released_to_relationship = db.Column(db.Text, nullable=False)
+    id_checked = db.Column(db.Boolean, nullable=False)
+    notes = db.Column(db.Text)
+    released_by = db.Column(db.Text, nullable=False)
+    released_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
+
+
 class CertificateStatusHistory(db.Model):
     id = db.Column(db.BigInteger, primary_key=True)
     request_id = db.Column(db.Integer, db.ForeignKey("certificate_request.id"), nullable=False)

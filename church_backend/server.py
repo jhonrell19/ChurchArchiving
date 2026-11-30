@@ -15,6 +15,8 @@ from flask import (
 
     g,
 
+    make_response,
+
 )
 
 from datetime import datetime
@@ -29,6 +31,7 @@ from models import (
     CertificateRequest,
     CertificateIdentity,
     CertificateStatusHistory,
+    CertificateRelease,
     MassRecord,
     Announcement,
     CemeterySlot,
@@ -37,6 +40,7 @@ from models import (
     BurialRecord,
 )
 from document_templates import generate_official_draft, TemplateNotConfiguredError, TemplateDataError
+from certificate_preview import render_preview_png, PreviewUnavailable
 from ocr_fields import parse_official_form_fields
 import private_uploads
 from tesseract_runtime import find_tesseract_executable
@@ -59,6 +63,7 @@ from collections import Counter
 
 import unicodedata
 from sqlalchemy import func, text, or_
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from dotenv import load_dotenv
 
 
@@ -3275,14 +3280,23 @@ def api_update_request_status(request_id):
                     "error": "Official release requires a verified real cash receipt or live payment."
                 }, 409
 
+            release_record, release_error = _physical_release_record(cert_request, data)
+            if release_error:
+                return {"error": release_error}, 400
+
         cert_request.status = status
 
         if remarks is not None:
             cert_request.remarks = remarks
 
+        action = f"Updated request #{cert_request.id} status to {status}"
+        if status == "Released":
+            db.session.add(release_record)
+            action = (f"Released request #{cert_request.id} at the parish office to "
+                      f"{release_record.released_to_relationship.lower()}; ID checked")
         log = AuditLog(
             user=getattr(g, "user_email", None) or "Admin",
-            action=f"Updated request #{cert_request.id} status to {status}",
+            action=action,
             document_id=cert_request.matched_document_id,
         )
 
@@ -3294,9 +3308,52 @@ def api_update_request_status(request_id):
             "request": serialize_request(cert_request),
         }, 200
 
+    except (ProgrammingError, OperationalError):
+        # Almost always: deploy/migrations/20261130_certificate_release.sql not applied.
+        db.session.rollback()
+        app.logger.exception("Status update failed at the database layer")
+        return {"error": "The release record could not be saved. Ask the administrator to apply the certificate release migration. Nothing was changed."}, 503
     except Exception as e:
         db.session.rollback()
         return {"error": "The parish service encountered an internal error. Check backend logs."}, 500
+
+
+RELEASE_RELATIONSHIPS = ("Requester", "Authorized representative", "Parent or guardian")
+
+
+def _valid_person_name(name):
+    """Same rule as names on requests: letters, spaces, . - ' only."""
+    return (2 <= len(name) <= 150 and any(c.isalpha() for c in name)
+            and all(c.isalpha() or unicodedata.category(c).startswith("M")
+                    or c in " .-'’" for c in name))
+
+
+def _physical_release_record(cert_request, data):
+    """Validate who physically received the signed, dry-sealed certificate.
+
+    Returns (CertificateRelease, None) or (None, error message). Nothing is
+    invented: every field comes from the Staff member at the counter.
+    """
+    name = " ".join(str(data.get("releasedToName") or "").split())
+    relationship = str(data.get("releasedToRelationship") or "").strip()
+    notes = str(data.get("releaseNotes") or "").strip()
+    if not _valid_person_name(name):
+        return None, "Enter the full name of the person who received the certificate."
+    if relationship not in RELEASE_RELATIONSHIPS:
+        return None, "Choose who received the certificate: requester, authorized representative, or parent or guardian."
+    if data.get("idChecked") is not True:
+        return None, "Check the recipient's ID before releasing the certificate."
+    if len(notes) > 500:
+        return None, "Release notes must be 500 characters or fewer."
+    actor = getattr(g, "user_email", None) or f"user:{getattr(g, 'user_id', '')}"
+    return CertificateRelease(
+        request_id=cert_request.id,
+        released_to_name=name,
+        released_to_relationship=relationship,
+        id_checked=True,
+        notes=notes or None,
+        released_by=actor,
+    ), None
 
 
 @app.route("/api/requests/<int:request_id>/select-record", methods=["PATCH"])
@@ -3565,10 +3622,11 @@ def api_download_request_document(request_id):
     user_id = current_user_id()
 
     if role == "USER":
+        # Official certificates are signed, dry-sealed paper released at the
+        # parish office. Parishioners see a watermarked preview instead.
         if not user_id or cert_request.requester_user_id != user_id:
             return {"error": "Forbidden"}, 403
-        if cert_request.status != "Released" or cert_request.payment_status != "Paid" or _payment_is_test_only(cert_request):
-            return {"error": "This document is not available for download yet."}, 403
+        return {"error": "The official certificate is released on paper at the parish office. Use View preview to see a copy marked FOR VIEWING ONLY."}, 403
     elif role in {"STAFF", "BURIAL_ADMIN"}:
         if not staff_can_access_request(cert_request):
             return {"error": "Forbidden"}, 403
@@ -3597,6 +3655,81 @@ def api_download_request_document(request_id):
         as_attachment=True,
         download_name=posixpath.basename(normalized),
     )
+
+
+PREVIEW_STATUSES = {"Ready", "Released"}
+
+
+@app.route("/api/requests/<int:request_id>/preview", methods=["GET"])
+def api_request_preview(request_id):
+    """Watermarked, reduced-resolution PNG: FOR VIEWING ONLY, never official.
+
+    Available after Staff mark the certificate Ready (Staff authorisation)
+    and a verified real payment exists. Same ownership checks as before.
+    """
+    cert_request = db.session.get(CertificateRequest, request_id)
+    if not cert_request:
+        return {"error": "Request not found."}, 404
+    role = getattr(g, "user_role", None)
+    if role == "USER":
+        if not current_user_id() or cert_request.requester_user_id != current_user_id():
+            return {"error": "Forbidden"}, 403
+        if (cert_request.status not in PREVIEW_STATUSES or cert_request.payment_status != "Paid"
+                or _payment_is_test_only(cert_request)):
+            return {"error": "A preview is available after payment is verified and Staff mark the certificate ready."}, 403
+    elif role in {"STAFF", "BURIAL_ADMIN"}:
+        if not staff_can_access_request(cert_request):
+            return {"error": "Forbidden"}, 403
+    else:
+        return {"error": "Forbidden"}, 403
+    if not cert_request.generated_file:
+        return {"error": "No certificate file is attached yet."}, 404
+    physical_path = readable_upload(normalize_path(cert_request.generated_file))
+    if not os.path.isfile(physical_path):
+        return {"error": "Certificate file is missing."}, 404
+    try:
+        png = render_preview_png(physical_path)
+    except PreviewUnavailable as exc:
+        return {"error": str(exc)}, 415
+    except Exception:
+        app.logger.exception("Preview rendering failed for request %s", request_id)
+        return {"error": "The preview could not be prepared. Ask the parish office."}, 500
+    response = make_response(png)
+    response.headers["Content-Type"] = "image/png"
+    response.headers["Content-Disposition"] = f'inline; filename="IFI-REQ-{request_id:04d}-preview.png"'
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@app.route("/api/requests/<int:request_id>/release-record", methods=["GET"])
+def api_request_release_record(request_id):
+    """Staff view of who physically received the certificate."""
+    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    if denied:
+        return denied
+    cert_request = db.session.get(CertificateRequest, request_id)
+    if not cert_request:
+        return {"error": "Request not found."}, 404
+    if not staff_can_access_request(cert_request):
+        return {"error": "Forbidden"}, 403
+    try:
+        record = db.session.get(CertificateRelease, request_id)
+    except (ProgrammingError, OperationalError):
+        db.session.rollback()
+        return {"error": "Release records are not available until the release migration is applied."}, 503
+    if not record:
+        # Releases made before this feature have no recipient on file; say so, invent nothing.
+        return {"recorded": False}, 200
+    return {
+        "recorded": True,
+        "releasedToName": record.released_to_name,
+        "releasedToRelationship": record.released_to_relationship,
+        "idChecked": record.id_checked,
+        "notes": record.notes,
+        "releasedBy": record.released_by,
+        "releasedAt": record.released_at.isoformat() if record.released_at else None,
+    }, 200
 
 
 @app.route("/download/<path:filepath>")

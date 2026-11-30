@@ -6,6 +6,7 @@ import { certificatePaymentLabel, isConfirmedCertificatePayment, isTestCertifica
 
 import identityConfig from '../../../../config/certificate_identity.json'
 import { confirmReturnedPayment } from '@/lib/paymentReturn'
+import CertificatePreviewDialog from '@/components/CertificatePreviewDialog'
 import { digitsOnly, isValidPastCalendarDate, isValidPersonName, philippineToday, sanitizePersonName } from '@/lib/fieldInput'
 import { useEffect, useState } from 'react'
 import { REQUEST_ICONS, STATUS_STYLE, inputCls } from '../data/ui'
@@ -216,6 +217,7 @@ const formatPeso = (amount: number | null | undefined) =>
 export default function RequestsPage() {
   const { toast, confirmAction } = useFeedback()
   const [paymentNotice,setPaymentNotice] = useState('')
+  const [previewId, setPreviewId] = useState<number | null>(null)
   useEffect(() => {
     const params = new URLSearchParams(location.search)
     const id = params.get('requestId')
@@ -1112,9 +1114,11 @@ if (
                 const canUsePayMongo = req.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&
                   (canPayOnline || canSimulateTest || canResumeCheckout)
 
-                const canDownload =
+                // Official copy = signed, dry-sealed paper at the parish office.
+                // Online: a watermarked preview once Staff mark it Ready.
+                const canPreview =
                   Boolean(req.generatedFile) &&
-                  req.status === 'Released' &&
+                  ['Ready', 'Released'].includes(req.status) &&
                   confirmedPayment
 
                 return (
@@ -1237,13 +1241,13 @@ if (
 
                         {req.status === 'Ready' && confirmedPayment && (
                           <p className="font-body text-[12px] text-blue-700">
-                            Paid and ready. Waiting for the parish staff to release the document.
+                            Paid and ready. Collect the signed, dry-sealed certificate at the parish office. Bring a valid ID.
                           </p>
                         )}
 
                         {req.status === 'Released' && confirmedPayment && (
                           <p className="font-body text-[12px] text-green-700">
-                            Your document has been released and is available for download.
+                            Your official certificate was released at the parish office.
                           </p>
                         )}
 
@@ -1303,16 +1307,15 @@ if (
                           </button>
                         )}
 
-                        {canDownload && req.generatedFile && (
-                          <a
-                            href={`/api/backend/api/requests/${req.id}/download`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 font-display text-[11px] tracking-wider bg-navy text-gold px-4 py-2 rounded-lg"
+                        {canPreview && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewId(req.id)}
+                            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-navy px-4 py-2 text-[15px] font-medium text-white"
                           >
-                            <i className="ti ti-download text-[13px]" />
-                            Download Document
-                          </a>
+                            <i className="ti ti-eye text-[16px]" aria-hidden="true" />
+                            View preview
+                          </button>
                         )}
                       </div>
                     </div>
@@ -1330,6 +1333,9 @@ if (
             </div>
           )}
         </div>
+      )}
+      {previewId !== null && (
+        <CertificatePreviewDialog requestId={previewId} onClose={() => setPreviewId(null)} />
       )}
     </div>
   )

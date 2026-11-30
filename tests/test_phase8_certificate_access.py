@@ -81,17 +81,33 @@ class CertificateOwnershipTests(unittest.TestCase):
         self.record.payment_method = "DEMO"
         self.assertEqual(status(self.download(42)), 403)
 
-    def test_owner_can_download_paid_released_file(self):
+    def test_owner_gets_paper_pickup_notice_instead_of_file(self):
+        # Evaluator rule: the official certificate is signed, dry-sealed paper.
+        result = self.download(42)
+        self.assertEqual(status(result), 403)
+        self.assertIn("parish office", result[0]["error"])
+        self.assertIn("View preview", result[0]["error"])
+        self.read_file.assert_not_called()
+        self.send_file.assert_not_called()
+
+    def _as_office_staff(self):
+        self.scope["g"].user_role = "STAFF"
+        self.scope["staff_can_access_request"] = lambda request: request.sacrament_type in {
+            "baptismal", "confirmation", "marriage"}
+        self.download = load_function("api_download_request_document", self.scope)
+
+    def test_office_staff_can_download_file_for_printing(self):
+        self._as_office_staff()
         self.assertEqual(status(self.download(42)), 200)
         self.send_file.assert_called_once()
 
-    def test_signed_download_is_only_available_to_owner(self):
+    def test_signed_download_is_staff_only(self):
         self.scope["request"].args = {"signed": "1"}
+        self.assertEqual(status(self.download(42)), 403)
+        self._as_office_staff()
         result = self.download(42)
         self.assertEqual(result["signedUrl"], "https://storage.example.test/signed-fixture")
         self.assertEqual(result["expiresInSeconds"], 60)
-        self.actor_id = 8
-        self.assertEqual(status(self.download(42)), 403)
 
     def test_wrong_office_cannot_download(self):
         self.scope["g"].user_role = "BURIAL_ADMIN"

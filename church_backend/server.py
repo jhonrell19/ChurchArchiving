@@ -41,6 +41,7 @@ from models import (
 )
 from document_templates import generate_official_draft, TemplateNotConfiguredError, TemplateDataError
 from certificate_preview import render_preview_png, PreviewUnavailable
+from walk_in import validate_walk_in
 from ocr_fields import parse_official_form_fields
 import private_uploads
 from tesseract_runtime import find_tesseract_executable
@@ -317,6 +318,7 @@ def serialize_request(r, metadata=None):
             r.purpose,
 
         "recordDateHint": r.record_date_hint,
+        "channel": r.channel or "online",
 
         "recordDetails": r.record_details,
 
@@ -2515,6 +2517,47 @@ def issue_request_code():
     if not code:
         return {"error":"Wait one minute before requesting another code."}, 429
     return {"code":code}, 200, {"Cache-Control":"no-store"}
+
+
+@app.route("/api/requests/walk-in", methods=["POST"])
+def api_create_walk_in_request():
+    """Staff record a request from someone at the office, with no online account.
+
+    Same table, fee, archive matching, payment and release steps as online
+    requests. Never creates or edits a historical archive record.
+    """
+    denied = require_roles("STAFF")
+    if denied:
+        return denied
+    fields, error = validate_walk_in(request.get_json(silent=True), allowed_types_for_current_role())
+    if error:
+        return {"error": error}, 400
+    staff = getattr(g, "user_email", None)
+    if not staff:
+        return {"error": "Authenticated staff email required."}, 403
+    try:
+        base_fee = int(get_certificate_fees()[fields["sacrament_type"]])
+        walk_in = CertificateRequest(
+            requester_user_id=None, channel="walk_in", created_by_staff=staff,
+            base_fee=base_fee, urgent_fee=0, total_fee=base_fee, is_urgent=False,
+            payment_status="Unpaid", status="Pending", **fields,
+        )
+        db.session.add(walk_in)
+        db.session.flush()
+        db.session.add(AuditLog(
+            user=staff,
+            action=f"Recorded walk-in {fields['sacrament_type']} request #{walk_in.id} at the parish office",
+        ))
+        db.session.commit()
+        return {"message": "Walk-in request recorded.", "request": serialize_request(walk_in)}, 201
+    except (ProgrammingError, OperationalError):
+        db.session.rollback()
+        app.logger.exception("Walk-in request failed at the database layer")
+        return {"error": "The walk-in request could not be saved. Ask the administrator to apply the request channel migration."}, 503
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Walk-in request failed")
+        return {"error": "The walk-in request could not be saved. Nothing was recorded."}, 500
 
 
 @app.route("/api/requests", methods=["POST"])

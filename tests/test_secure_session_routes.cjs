@@ -142,8 +142,10 @@ async function main(){
   assert.equal(queries,0,'Missing cookie must not hit DB')
 
   verified=u()
+  // A signed-in parishioner opening /admin is sent to their own home, not a dead-end 403.
   res=await proxyModule.proxy(request('/admin',{cookie:true}))
-  assert.equal(res.status,403)
+  assert.equal(res.status,303)
+  assert.equal(new URL(res.headers.get('Location')).pathname,'/dashboard')
   protectedCache(res)
 
   res=await proxyModule.proxy(request('/api/admin/staff',{cookie:true}))
@@ -161,8 +163,11 @@ async function main(){
   verified=u({role:'STAFF'})
   res=await proxyModule.proxy(request('/staff',{cookie:true}))
   assert.equal(res.status,200)
+  // Reported issue: Staff landing on /admin saw a bare 403. Now they go to /staff.
   res=await proxyModule.proxy(request('/admin',{cookie:true}))
-  assert.equal(res.status,403)
+  assert.equal(res.status,303)
+  assert.equal(new URL(res.headers.get('Location')).pathname,'/staff')
+  protectedCache(res)
   res=await proxyModule.proxy(request('/api/admin/notifications/dispatch',{cookie:true}))
   assert.equal(res.status,200)
 

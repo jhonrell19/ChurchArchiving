@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { SESSION_COOKIE, validateSessionToken } from '@/lib/sessionValidation'
-import { accessRule, PRIVATE_CACHE_HEADERS, roleCanAccess } from '@/lib/routeAccess'
+import { accessRule, PRIVATE_CACHE_HEADERS, roleCanAccess, roleHomePath } from '@/lib/routeAccess'
 
 function privateHeaders(response: NextResponse) {
   for (const [key, value] of Object.entries(PRIVATE_CACHE_HEADERS)) response.headers.set(key, value)
@@ -75,11 +75,12 @@ export async function proxy(request: NextRequest) {
     }
 
     if (!roleCanAccess(rule, user.role)) {
+      // APIs keep a plain 403. A page for another role (old bookmark, Back
+      // button, typed address) goes to this user's own home instead of a dead end.
+      // Their own home is always allowed for their role, so this cannot loop.
       return privateHeaders(rule.kind === 'api'
         ? NextResponse.json({ message: 'Forbidden.' }, { status: 403 })
-        : new NextResponse('403 Forbidden: You do not have access to this parish workspace.', {
-            status: 403, headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-          }))
+        : NextResponse.redirect(new URL(roleHomePath(user.role), request.url), 303))
     }
 
     return privateHeaders(NextResponse.next())

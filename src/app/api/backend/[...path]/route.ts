@@ -124,6 +124,15 @@ if (
     return m === 'GET' && ['USER', 'STAFF', 'BURIAL_ADMIN'].includes(role)
   }
 
+  // Watermarked FOR VIEWING ONLY preview; Flask re-checks ownership and payment.
+  if (/^api\/requests\/\d+\/preview$/.test(path)) {
+    return m === 'GET' && ['USER', 'STAFF', 'BURIAL_ADMIN'].includes(role)
+  }
+
+  if (/^api\/requests\/\d+\/release-record$/.test(path)) {
+    return m === 'GET' && ['STAFF', 'BURIAL_ADMIN'].includes(role)
+  }
+
   if (path === 'api/office/audit-logs') return m === 'GET' && role === 'ADMIN'
   if (path.startsWith('api/archive/')) {
     if (['api/archive/deleted-documents', 'api/archive/audit-logs'].includes(path)) return false

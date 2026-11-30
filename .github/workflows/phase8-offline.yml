@@ -2,7 +2,7 @@ name: Phase 8 offline verification
 
 on:
   pull_request:
-    branches: [staging]
+    branches: [staging, dev/evaluator-revisions]
   workflow_dispatch:
 
 permissions:

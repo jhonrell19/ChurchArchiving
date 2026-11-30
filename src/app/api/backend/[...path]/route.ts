@@ -104,6 +104,9 @@ if (
   return m === 'POST' && role === 'USER'
 }
 
+  // Find My Record: parishioners only; Flask answers found / multiple / none and nothing else.
+  if (path === 'api/requests/archive-lookup') return m === 'POST' && role === 'USER'
+
   // Walk-in requests: Church Staff at the office counter, no parishioner account.
   if (path === 'api/requests/walk-in') return m === 'POST' && role === 'STAFF'
 
@@ -130,6 +133,10 @@ if (
   // Watermarked FOR VIEWING ONLY preview; Flask re-checks ownership and payment.
   if (/^api\/requests\/\d+\/preview$/.test(path)) {
     return m === 'GET' && ['USER', 'STAFF', 'BURIAL_ADMIN'].includes(role)
+  }
+
+  if (/^api\/requests\/\d+\/lookup-suggestion$/.test(path)) {
+    return m === 'POST' && ['STAFF', 'BURIAL_ADMIN'].includes(role)
   }
 
   if (/^api\/requests\/\d+\/release-record$/.test(path)) {

@@ -97,6 +97,40 @@ const toDisplayType = (type: string) => {
 const getRequestIcon = (type: string) =>
   CERT_ICONS[toDisplayType(type)] || CERT_ICONS[type] || 'ti-file-certificate'
 
+const LOOKUP_TEXT: Record<string, string> = {
+  found: 'Find My Record found one likely archive record.',
+  multiple: 'Find My Record found more than one possible record. Verify carefully.',
+  none: 'Find My Record found no match. The parishioner asked Staff to search manually.',
+  unavailable: 'The automatic archive search was unavailable when this was submitted.',
+}
+
+/** Staff-only hint from the server-side archive search. Never proof of identity. */
+function LookupSuggestion({ item, busy, onAccept, onReject }: {
+  item: { identity?: Record<string, string | boolean>; matchedDocumentId?: number | null }
+  busy: boolean; onAccept: () => void; onReject: () => void
+}) {
+  const outcome = String(item.identity?.lookupOutcome || '')
+  if (!outcome) return null
+  const suggested = String(item.identity?.suggestedDocumentId || '')
+  const rejected = item.identity?.suggestionDecision === 'rejected'
+  const open = suggested && !rejected && !item.matchedDocumentId
+  return (
+    <div className="mb-3 rounded-lg border border-slate-300 bg-slate-50 p-3 text-[15px] text-slate-900">
+      <p>{LOOKUP_TEXT[outcome] ?? 'Automatic archive search result recorded.'}
+        {suggested && !rejected && <> Suggested: archive record #{suggested} (confidence {String(item.identity?.lookupConfidence || '?')}).</>}
+        {rejected && <> The suggested record was rejected by Staff.</>}
+      </p>
+      {open && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" disabled={busy} onClick={onAccept} className="portal-primary-btn min-h-11">Use suggested record</button>
+          <button type="button" disabled={busy} onClick={onReject}
+            className="min-h-11 rounded-lg border border-slate-400 px-4 text-slate-900">Reject suggestion</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const formatPeso = (amount: number | null | undefined) =>
   `₱${Number(amount || 0).toLocaleString('en-PH')}`
 
@@ -208,6 +242,32 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
       toast.error('Unable to search the archive right now.')
     } finally {
       setSearchingId(null)
+    }
+  }
+
+  // Find My Record suggestion: Staff accept (select-record, audited) or reject (audited).
+  const decideSuggestion = async (item: CertificateRequest, accept: boolean) => {
+    const suggested = Number(item.identity?.suggestedDocumentId)
+    if (!suggested) return
+    const confirmed = await confirmAction(accept
+      ? `Use archive record #${suggested}, suggested by Find My Record, as the source record? Open it and check the names, parents and date before approving.`
+      : `Reject the suggested archive record #${suggested}? You can then search the archive manually.`)
+    if (!confirmed) return
+    try {
+      setBusyId(item.id)
+      const res = accept
+        ? await fetch(`/api/backend/api/requests/${item.id}/select-record`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ documentId: suggested }) })
+        : await fetch(`/api/backend/api/requests/${item.id}/lookup-suggestion`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision: 'reject' }) })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) { toast.error(data.error || data.message || 'The suggestion could not be updated.'); return }
+      await loadRequests()
+      if (accept) setActiveStep({ requestId: item.id, step: 'verify' })
+    } catch {
+      toast.error('The suggestion could not be updated right now.')
+    } finally {
+      setBusyId(null)
     }
   }
 
@@ -646,6 +706,9 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
                       )}
 
                       <>
+                          <LookupSuggestion item={item} busy={busyId === item.id}
+                            onAccept={() => void decideSuggestion(item, true)}
+                            onReject={() => void decideSuggestion(item, false)} />
                           <div className="flex items-center gap-2 flex-wrap">
                             <input
                               type="text"

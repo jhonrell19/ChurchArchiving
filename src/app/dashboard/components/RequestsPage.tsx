@@ -5,6 +5,7 @@ import RequestDetails from '@/components/RequestDetails'
 import { certificatePaymentLabel, isConfirmedCertificatePayment, isTestCertificatePayment } from '@/lib/certificatePayment'
 
 import identityConfig from '../../../../config/certificate_identity.json'
+import { confirmReturnedPayment } from '@/lib/paymentReturn'
 import { digitsOnly, isValidPastCalendarDate, isValidPersonName, philippineToday, sanitizePersonName } from '@/lib/fieldInput'
 import { useEffect, useState } from 'react'
 import { REQUEST_ICONS, STATUS_STYLE, inputCls } from '../data/ui'
@@ -223,13 +224,22 @@ export default function RequestsPage() {
     if (params.get('checkout')!=='returned') return
     const abort = new AbortController()
     setPaymentNotice('Checking the payment with PayMongo…')
-    fetch('/api/backend/api/requests/'+id+'/payment-result',{method:'POST',signal:abort.signal})
-      .then(async res => {
-        const data = await res.json()
-        if (abort.signal.aborted) return
-        setPaymentNotice(res.ok && data.paymentStatus==='Paid' ? 'Payment recorded for request #'+id+'. Check the tracking details to see whether this was a test or live payment.' : 'Payment confirmation pending. Refresh tracking before paying again.')
-        if (res.ok && data.paymentStatus==='Paid') void loadRequests()
-      }).catch(()=>{if (!abort.signal.aborted) setPaymentNotice('Payment confirmation unavailable. Refresh tracking before paying again.')})
+    void confirmReturnedPayment(Number(id), {
+      signal: abort.signal,
+      onAttempt: (attempt, total) => {
+        if (attempt > 1) setPaymentNotice(`Waiting for PayMongo to confirm the payment… (check ${attempt} of ${total}). Please keep this page open.`)
+      },
+    }).then(outcome => {
+      if (outcome.kind === 'aborted' || abort.signal.aborted) return
+      if (outcome.kind === 'paid') {
+        setPaymentNotice('Payment recorded for request #'+id+'. Check the tracking details to see whether this was a test or live payment.')
+        void loadRequests()
+      } else if (outcome.kind === 'stopped') {
+        setPaymentNotice(outcome.message + ' Do not pay again.')
+      } else {
+        setPaymentNotice('PayMongo has not confirmed this payment yet. Do not pay again. Wait a few minutes and refresh this page, or ask the parish office to check request #'+id+'.')
+      }
+    })
     return () => abort.abort()
   }, [])
   const [activeType, setActiveType] = useState<RequestType>('Baptismal')

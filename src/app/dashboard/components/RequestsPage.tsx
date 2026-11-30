@@ -322,6 +322,9 @@ export default function RequestsPage() {
     formData.motherFullName.trim(), ...specs.filter(f => f.kind !== 'choice').map(f => (identity[f.key] || '').trim())])
   const lookupFresh = lookup.outcome !== null && lookup.key === lookupKey
   const sacramentDateKey = specs.find(f => f.kind === 'approxDate')?.key
+  // Once a search was unclear, keep the optional extra fields open while the
+  // person types into them (typing makes the earlier result stale).
+  const [askMoreFor, setAskMoreFor] = useState<RequestType | null>(null)
   function clearIdentity() {
     setIdentity({}); setProof(null); setUnredacted(false); setIdentityMessage('')
   }
@@ -492,6 +495,7 @@ export default function RequestsPage() {
         return
       }
       setLookup({ outcome: data.outcome as LookupOutcome, key })
+      if (data.outcome === 'multiple') setAskMoreFor(activeType)
     } catch {
       setLookup({ outcome: 'error', key })
       setIdentityMessage('The archive search is unavailable right now. Check your connection.')
@@ -946,7 +950,7 @@ if (
               </div>
 
               {isSacrament && <section className="md:col-span-2 grid gap-3 sm:grid-cols-2">
-                {specs.filter(field => !field.onlyWhenUnclear || (lookupFresh && lookup.outcome === 'multiple')).map(field => field.kind === 'approxDate'
+                {specs.filter(field => !field.onlyWhenUnclear || askMoreFor === activeType).map(field => field.kind === 'approxDate'
                   ? <div key={field.key} className="sm:col-span-2"><ApproximateDateInput label={field.label} required={field.required}
                       today={philippineToday()} className={inputCls} value={identity[field.key] || ''}
                       onChange={value => setIdentity(previous => ({ ...previous, [field.key]: value }))} /></div>

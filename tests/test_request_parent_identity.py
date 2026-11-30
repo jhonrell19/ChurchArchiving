@@ -37,6 +37,10 @@ class RequestIdentityTests(unittest.TestCase):
                      get_certificate_fees=lambda: {'baptismal': 100, 'ownership': 0, 'land_agreement': 0, 'urgent': 0})
         load_function('request_metadata', scope)
         load_function('serialize_request', scope)
+        # The scoped list endpoint now uses a side-effect-free optional cutoff.
+        # Keep the existing SQLite request integration test exercising it.
+        scope['app'] = app
+        load_function('_active_request_archive_cutoff', scope)
         app.add_url_rule('/requests', methods=['GET'], view_func=load_function('api_get_requests', scope))
         app.add_url_rule('/requests', methods=['POST'], view_func=load_function('api_create_request', scope))
         self.client = app.test_client()
@@ -74,6 +78,16 @@ class RequestIdentityTests(unittest.TestCase):
         self.uid = 2
         self.assertEqual(self.client.get('/requests?page=1').json['requests'], [])
         self.assertEqual(self.client.post('/requests', json={**payload, 'motherFullName': 'Rosa Sample'}).status_code, 201)
+        # Actual in-memory SQLAlchemy integration: historical rows are
+        # preserved but excluded from BOTH role lists, counts and search.
+        with patch.dict(os.environ, PARISH_REQUEST_ARCHIVE_THROUGH_ID='1'):
+            mine = self.client.get('/requests?page=1').json
+            self.assertEqual([r['id'] for r in mine['requests']], [2])
+            self.role = 'STAFF'
+            office = self.client.get('/requests?page=1').json
+            self.assertEqual([r['id'] for r in office['requests']], [2])
+            self.assertEqual(office['counts'], {'Pending': 1})
+            self.assertEqual(self.client.get('/requests?q=dela%20cruz&page=1').json['requests'], [])
         self.role = 'STAFF'
         data = self.client.get('/requests?q=dela%20cruz&page=1').json
         self.assertEqual(data['counts'], {'Pending': 1})

@@ -29,12 +29,18 @@ class CertificateIdentityTest(unittest.TestCase):
         self.assertEqual(fields["proofType"], "application/pdf")
         self.assertTrue(proof.startswith(b"%PDF-"))
 
-    def test_confirmation_calendar_date_and_relationship(self):
-        data = {"identity":{"birthDate":"2000-01-01","confirmation":"2015-05-12","relationship":"Self"}}
+    def test_confirmation_approximate_date_and_relationship(self):
+        # Evaluator rule (Nov 2026): people may give the year, month and year,
+        # or the exact date. Impossible or future dates are still refused.
+        data = {"identity":{"confirmation":"2015-05-12","relationship":"Self"}}
         self.assertEqual(validate_identity("confirmation",data,"Ana Rivera")[0]["confirmation"], "2015-05-12")
-        data["identity"]["confirmation"] = "2015"
-        with self.assertRaises(ValueError):
-            validate_identity("confirmation",data,"Ana Rivera")
+        for approximate in ("2015", "2015-05"):
+            data["identity"]["confirmation"] = approximate
+            self.assertEqual(validate_identity("confirmation",data,"Ana Rivera")[0]["confirmation"], approximate)
+        for invalid in ("2015-13", "2015-02-30", "2099", "May 2015", ""):
+            data["identity"]["confirmation"] = invalid
+            with self.assertRaises(ValueError):
+                validate_identity("confirmation",data,"Ana Rivera")
         data["identity"]["confirmation"] = "2015-05-12"
         data["identity"]["relationship"] = "Unknown"
         with self.assertRaises(ValueError):

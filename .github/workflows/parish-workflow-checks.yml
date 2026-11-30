@@ -8,6 +8,7 @@ on:
       - 'church_backend/request_codes.py'
       - 'src/app/admin/components/BatchArchive.tsx'
       - 'deploy/migrations/20261128_certificate_workflow.sql'
+      - 'deploy/migrations/20261130_*.sql'
 permissions:
   contents: read
 jobs:
@@ -33,6 +34,27 @@ jobs:
           for pass in 1 2; do sudo -u postgres psql -v ON_ERROR_STOP=1 parish_workflow_ci < deploy/migrations/20261128_certificate_workflow.sql; done
           sudo -u postgres psql -v ON_ERROR_STOP=1 parish_workflow_ci -c "INSERT INTO parish_private.certificate_request VALUES (1,'Pending'); UPDATE parish_private.certificate_request SET status='Approved' WHERE id=1;"
           test "$(sudo -u postgres psql -At parish_workflow_ci -c 'SELECT count(*) FROM parish_private.certificate_status_history')" = 2
+      - name: Apply Tier 1 migrations twice and check their rules on a disposable PostgreSQL instance
+        run: |
+          sudo -u postgres createdb parish_tier1_ci
+          q() { sudo -u postgres psql -v ON_ERROR_STOP=1 -q -At parish_tier1_ci "$@"; }
+          # "! cmd" never fails a bash -e step, so refusals are checked explicitly.
+          must_fail() { if q -c "$1" 2>/dev/null; then echo "Expected the database to refuse: $1"; exit 1; fi; }
+          q -c 'CREATE SCHEMA parish_private; CREATE TABLE parish_private.certificate_request(id integer PRIMARY KEY, requester_user_id integer, status text, created_at timestamp DEFAULT now());'
+          q -c "INSERT INTO parish_private.certificate_request(id, requester_user_id, status) VALUES (1, 7, 'Ready')"
+          for pass in 1 2; do
+            q < deploy/migrations/20261130_request_channel.sql
+            q < deploy/migrations/20261130_certificate_release.sql
+          done
+          test "$(q -c 'SELECT channel FROM parish_private.certificate_request WHERE id=1')" = online
+          q -c "INSERT INTO parish_private.certificate_request(id, requester_user_id, status, channel, created_by_staff) VALUES (2, NULL, 'Pending', 'walk_in', 'office@example.invalid')"
+          must_fail "INSERT INTO parish_private.certificate_request(id, requester_user_id, status, channel) VALUES (3, 9, 'Pending', 'walk_in')"
+          must_fail "INSERT INTO parish_private.certificate_request(id, status, channel) VALUES (4, 'Pending', 'phone')"
+          q -c "INSERT INTO parish_private.certificate_release(request_id, released_to_name, released_to_relationship, id_checked, released_by) VALUES (1, 'Maria Halimbawa', 'Requester', true, 'office@example.invalid')"
+          must_fail "UPDATE parish_private.certificate_release SET released_to_name='Someone Else'"
+          must_fail "DELETE FROM parish_private.certificate_release"
+          must_fail "INSERT INTO parish_private.certificate_release(request_id, released_to_name, released_to_relationship, id_checked, released_by) VALUES (2, 'Jose Halimbawa', 'Requester', false, 'x')"
+          test "$(q -c 'SELECT count(*) FROM parish_private.certificate_release')" = 1
       - run: npm ci
       - run: npx prisma generate
       - run: node tests/test_independent_sessions.cjs

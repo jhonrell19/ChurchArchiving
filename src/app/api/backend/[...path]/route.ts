@@ -104,6 +104,9 @@ if (
   return m === 'POST' && role === 'USER'
 }
 
+  // Walk-in requests: Church Staff at the office counter, no parishioner account.
+  if (path === 'api/requests/walk-in') return m === 'POST' && role === 'STAFF'
+
   if (path === 'api/requests/cash-capability') {
     return m === 'GET' && ['STAFF', 'BURIAL_ADMIN'].includes(role)
   }

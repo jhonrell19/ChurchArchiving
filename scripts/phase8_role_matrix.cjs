@@ -29,6 +29,7 @@ const endpoints = [
   ['POST','api/requests/42/cash-receipt'],
   ['GET','api/requests/42/download'],
   ['GET','api/requests/42/preview'], ['GET','api/requests/42/release-record'],
+  ['POST','api/requests/walk-in'],
   ['POST','api/requests/42/paymongo-checkout'],
   ['GET','api/archive/documents'], ['GET','api/archive/documents/baptismal'],
   ['GET','api/archive/documents/ownership'], ['POST','api/archive/upload'],

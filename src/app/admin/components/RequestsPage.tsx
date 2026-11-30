@@ -7,6 +7,7 @@ import { isConfirmedCertificatePayment, isTestCertificatePayment } from '@/lib/c
 import NotificationOutboxControl from './NotificationOutboxControl'
 import CashReceiptPanel from './CashReceiptPanel'
 import TestPaymentReconciliationPanel from './TestPaymentReconciliationPanel'
+import WalkInRequestForm from './WalkInRequestForm'
 import ReleaseRecordSummary, {
   EMPTY_RELEASE_FORM, RELEASE_RELATIONSHIPS, type ReleaseForm, type ReleaseRelationship,
 } from './ReleaseRecordSummary'
@@ -37,6 +38,7 @@ type CertificateRequest = {
   history?: {status:string;at:string}[]
   requesterUserId: number | null
   requesterName: string
+  channel?: 'online' | 'walk_in' | 'imported'
   requesterEmail: string
   contactNumber: string
   motherFullName: string | null
@@ -429,6 +431,9 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
         <p className="font-body text-slate-500 text-[14px] mt-1">{readOnly ? "Review certificate requests and verify requester information." : description}</p>
       </div>
 
+      {!readOnly && office === 'main' && (
+        <WalkInRequestForm onCreated={id => { void loadRequests(); setExpandedRequestId(id) }} />
+      )}
       {!readOnly && (
         <details className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-3">
           <summary className="cursor-pointer text-sm font-semibold text-slate-700">Notification management</summary>
@@ -543,6 +548,11 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
                         <span className="font-display text-xs tracking-wider text-slate-500">
                           IFI-REQ-{item.id.toString().padStart(4, '0')}
                         </span>
+                        {item.channel === 'walk_in' && (
+                          <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                            Walk-in
+                          </span>
+                        )}
                         {item.isUrgent && (
                           <span className="font-display text-xs tracking-wider uppercase bg-orange-100 text-orange-700 border border-orange-200 px-2 py-0.5 rounded-full">
                             Urgent

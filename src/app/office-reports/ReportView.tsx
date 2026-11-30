@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react'
 import { ReportChart } from './ReportChart'
 import SupervisorReports from './SupervisorReports'
 
-type Row = { month: string, type: string, status: string, requests: number, collected: number }
+type Row = { month: string, type: string, channel: string, status: string, requests: number, collected: number }
+const CHANNELS: Record<string, string> = { online: 'Online', walk_in: 'Walk-in', imported: 'Historical' }
 const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })
 
 export default function ReportView({ officeHome, burial, supervisor }: { officeHome: string; burial: boolean, supervisor:boolean }) {
@@ -43,6 +44,7 @@ export default function ReportView({ officeHome, burial, supervisor }: { officeH
       <label>From<input required name="from" type="date" defaultValue={today.slice(0, 8) + '01'} /></label>
       <label>Through<input required name="to" type="date" defaultValue={today} /></label>
       <label>Certificate<select name="type"><option value="">All types</option>{types.map(t => <option key={t}>{t}</option>)}</select></label>
+      <label>Channel<select name="channel"><option value="">All channels</option><option value="online">Online</option><option value="walk_in">Walk-in</option></select></label>
       <label>Status<select name="status"><option value="">All statuses</option>{['Pending','Approved','Rejected','Ready','Released'].map(s => <option key={s}>{s}</option>)}</select></label>
       <label>Payment<select name="method"><option value="">All methods</option><option value="CASH">Cash</option><option value="PAYMONGO_LIVE">QR Ph · live</option><option value="PAYMONGO_TEST">QR Ph · test</option></select></label>
       <button>Apply filters</button>
@@ -53,8 +55,8 @@ export default function ReportView({ officeHome, burial, supervisor }: { officeH
         <ReportChart title={chartTitle} currency={byPayment} values={Array.from(categories,([label,value])=>({label,value}))}/>
         <h2>Breakdown</h2>
         <p><a href={endpoint+'&format=pdf'}>Download PDF</a> · <a href={endpoint+'&format=xlsx'}>Download Excel</a></p>
-        <div className="overflow-x-auto"><table><thead><tr>{['Month','Certificate','Status','Requests','Collected'].map(c => <th key={c}>{c}</th>)}</tr></thead>
-        <tbody>{rows.map(r => <tr key={[r.month,r.type,r.status].join('|')}><td>{r.month}</td><td>{r.type}</td><td>{r.status}</td><td>{r.requests}</td><td>{money.format(r.collected)}</td></tr>)}</tbody></table></div>
+        <div className="overflow-x-auto"><table><thead><tr>{['Month','Certificate','Channel','Status','Requests','Collected'].map(c => <th key={c}>{c}</th>)}</tr></thead>
+        <tbody>{rows.map(r => <tr key={[r.month,r.type,r.channel,r.status].join('|')}><td>{r.month}</td><td>{r.type}</td><td>{CHANNELS[r.channel] ?? r.channel}</td><td>{r.status}</td><td>{r.requests}</td><td>{money.format(r.collected)}</td></tr>)}</tbody></table></div>
       </> : <p>No requests match these filters.</p>}
     </>}
     {supervisor && <SupervisorReports/>}

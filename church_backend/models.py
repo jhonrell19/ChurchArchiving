@@ -85,6 +85,11 @@ class CertificateRequest(db.Model):
     record_date_hint = db.Column(db.String(100), nullable=True)
     record_details = db.Column(db.String(500), nullable=True)
 
+    # How the request arrived: 'online' (parishioner account) or 'walk_in'
+    # (Staff at the office, no account). deploy/migrations/20261130_request_channel.sql
+    channel = db.Column(db.Text, nullable=False, default="online", server_default="online")
+    created_by_staff = db.Column(db.Text, nullable=True)
+
     # REGULAR / URGENT
     is_urgent = db.Column(
         db.Boolean,

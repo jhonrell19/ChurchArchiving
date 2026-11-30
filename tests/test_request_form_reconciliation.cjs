@@ -22,8 +22,9 @@ const record = userPage.slice(
   userPage.indexOf('Notes', userPage.indexOf('Full name on the church record')),
 )
 assert.match(record, /\{needsParentNames && \(/)
-assert.match(record, /Mother’s Full Name \(including maiden name\)/)
-assert.match(record, /Father’s Full Name/)
+// Evaluator wording: father's full name and mother's full MAIDEN name.
+assert.match(record, /Mother’s full maiden name/)
+assert.match(record, /Father’s full name/)
 assert.match(userPage, /SACRAMENTAL_TYPES = new Set<RequestType>\(\['Baptismal', 'Confirmation', 'Marriage'\]\)/)
 assert.match(userPage, /motherFullName: needsParentNames \?/)
 assert.match(userPage, /fatherFullName: needsParentNames \?/)

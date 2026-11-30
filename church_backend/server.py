@@ -19,7 +19,7 @@ from flask import (
 
 )
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from docxtpl import DocxTemplate
@@ -41,7 +41,8 @@ from models import (
 )
 from document_templates import generate_official_draft, TemplateNotConfiguredError, TemplateDataError
 from certificate_preview import render_preview_png, PreviewUnavailable
-from walk_in import validate_walk_in
+from walk_in import validate_walk_in, valid_person_name, approximate_date
+from archive_matching import find_record
 from ocr_fields import parse_official_form_fields
 import private_uploads
 from tesseract_runtime import find_tesseract_executable
@@ -259,14 +260,19 @@ def serialize_request(r, metadata=None):
                 "recordData": json.loads(source.record_data) if source.record_data else {},
             }
 
+    identity = identities.get(r.id)
     if getattr(g, "user_role", None) == "USER":
         # A pending or approved request does not authorize reading the
         # matching sacramental archive's personal information.
         matched_document = None
+        # Find My Record hints (archive IDs, confidence) are for Staff only.
+        if isinstance(identity, dict):
+            identity = {k: v for k, v in identity.items() if k not in {
+                "lookupOutcome", "lookupConfidence", "suggestedDocumentId", "suggestionDecision"}}
 
     return {
 
-        "identity": identities.get(r.id),
+        "identity": identity,
         "history": histories.get(r.id, []),
         "id": r.id,
 
@@ -2519,6 +2525,128 @@ def issue_request_code():
     return {"code":code}, 200, {"Cache-Control":"no-store"}
 
 
+LOOKUP_HOURLY_LIMIT, LOOKUP_DAILY_LIMIT = 10, 30
+
+
+@app.route("/api/requests/<int:request_id>/lookup-suggestion", methods=["POST"])
+def api_reject_lookup_suggestion(request_id):
+    """Staff reject the record Find My Record suggested; audited. Accepting uses select-record."""
+    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    if denied:
+        return denied
+    cert_request = db.session.get(CertificateRequest, request_id)
+    if not cert_request:
+        return {"error": "Request not found."}, 404
+    if not staff_can_access_request(cert_request):
+        return {"error": "Forbidden"}, 403
+    if (request.get_json(silent=True) or {}).get("decision") != "reject":
+        return {"error": "Only rejecting a suggestion is supported here."}, 400
+    identity = db.session.get(CertificateIdentity, request_id)
+    fields = dict(identity.fields or {}) if identity else {}
+    suggested = fields.get("suggestedDocumentId")
+    if not suggested:
+        return {"error": "This request has no suggested archive record."}, 409
+    fields["suggestionDecision"] = "rejected"
+    identity.fields = fields  # reassign so the JSON change is saved
+    db.session.add(AuditLog(user=getattr(g, "user_email", None) or "Staff",
+                            action=f"Rejected suggested archive record #{suggested} for request #{request_id}"))
+    db.session.commit()
+    return {"message": "Suggestion rejected. Search the archive manually.",
+            "request": serialize_request(cert_request)}, 200
+
+
+def _lookup_entry(kind, person, father, mother, extra):
+    """Normalise request details into the matcher's input (no archive data)."""
+    if kind == "marriage":
+        return {"spouse1": person or "", "spouse2": extra.get("bride") or "",
+                "date": extra.get("marriageDate"),
+                "spouse1Father": extra.get("groomFather"), "spouse1Mother": extra.get("groomMother"),
+                "spouse2Father": extra.get("brideFather"), "spouse2Mother": extra.get("brideMother")}
+    return {"person": person or "", "father": father or "", "mother": mother or "",
+            "date": extra.get("baptism") or extra.get("confirmation")}
+
+
+def _run_lookup(kind, entry):
+    documents = Document.query.filter(Document.sacrament_type == kind, Document.active.is_(True)).all()
+    return find_record(kind, entry, documents)
+
+
+def _lookup_fields(kind, entry):
+    """Internal Staff hints stored with the request identity. Never record contents."""
+    try:
+        outcome, document_id, confidence = _run_lookup(kind, entry)
+    except Exception:
+        app.logger.exception("Archive lookup failed during request submission")
+        return {"lookupOutcome": "unavailable"}
+    fields = {"lookupOutcome": outcome, "lookupConfidence": f"{confidence:.2f}"}
+    if document_id:
+        fields["suggestedDocumentId"] = str(document_id)
+    return fields
+
+
+@app.route("/api/requests/archive-lookup", methods=["POST"])
+def api_archive_lookup():
+    """Find My Record, before a parishioner submits a request.
+
+    Answers only found / multiple / none. Never returns names, dates, record
+    IDs or files, and is limited per account to slow guessing.
+    """
+    denied = require_roles("USER")
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    kind = str(data.get("sacramentType") or "").strip().lower()
+    if kind not in {"baptismal", "confirmation", "marriage"}:
+        return {"error": "Choose baptismal, confirmation, or marriage certificate."}, 400
+    clean = lambda key: " ".join(str(data.get(key) or "").split())
+    person = clean("personName")
+    if kind == "marriage":
+        names = [person, clean("spouse2Name")]
+        message = "Enter the full names of both spouses."
+    else:
+        names = [person, clean("fatherFullName"), clean("motherFullName")]
+        message = "Enter the full name on the record, the father's full name and the mother's maiden name."
+    if not all(valid_person_name(name) for name in names):
+        return {"error": message}, 400
+    try:
+        approximate = approximate_date(data.get("date"))
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
+    if not approximate:
+        return {"error": "Enter the year, or the month and year, of the sacrament."}, 400
+    optional = {}
+    for key in ("groomFather", "groomMother", "brideFather", "brideMother"):
+        value = clean(key)
+        if value and not valid_person_name(value):
+            return {"error": "Parents' names may use letters, spaces, apostrophes, periods or hyphens only."}, 400
+        optional[key] = value or None
+
+    actor = getattr(g, "user_email", None) or f"user:{getattr(g, 'user_id', '')}"
+    now = datetime.utcnow()
+    try:
+        recent = (db.session.query(func.count(AuditLog.id))
+                  .filter(AuditLog.user == actor, AuditLog.action.like("Archive lookup%"))
+                  .filter(AuditLog.created_at >= now - timedelta(hours=1)).scalar() or 0)
+        today = (db.session.query(func.count(AuditLog.id))
+                 .filter(AuditLog.user == actor, AuditLog.action.like("Archive lookup%"))
+                 .filter(AuditLog.created_at >= now - timedelta(days=1)).scalar() or 0)
+        if recent >= LOOKUP_HOURLY_LIMIT or today >= LOOKUP_DAILY_LIMIT:
+            return {"error": "Too many searches. Please try again later or ask the parish office."}, 429
+        extra = {"bride": names[1] if kind == "marriage" else None, "marriageDate": approximate,
+                 "baptism": approximate, "confirmation": approximate, **optional}
+        entry = _lookup_entry(kind, person, names[1] if kind != "marriage" else None,
+                              names[2] if kind != "marriage" else None, extra)
+        outcome, _document_id, _confidence = _run_lookup(kind, entry)
+        # Audit the fact and outcome only, never the names searched.
+        db.session.add(AuditLog(user=actor, action=f"Archive lookup ({kind}): {outcome}"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Archive lookup failed")
+        return {"error": "The archive search is unavailable right now. You may still send your request for Staff to search."}, 503
+    return {"outcome": outcome}, 200
+
+
 @app.route("/api/requests/walk-in", methods=["POST"])
 def api_create_walk_in_request():
     """Staff record a request from someone at the office, with no online account.
@@ -2818,6 +2946,14 @@ def api_create_request():
             # A signed-in, email-verified parishioner is already authenticated.
             # Staff independently verify the archive match before approval/release.
             # Do not require a second email OTP merely to submit a request.
+            sacrament_date = (identity.get("baptism") or identity.get("confirmation")
+                              or identity.get("marriageDate"))
+            record_date_hint = record_date_hint or sacrament_date
+            # Re-run Find My Record on the server; the browser's earlier answer is
+            # never trusted. Stored only for Staff; never shown to the parishioner.
+            identity.update(_lookup_fields(sacrament_type, _lookup_entry(
+                sacrament_type, person_name, parents.get("fatherFullName"),
+                parents.get("motherFullName"), identity)))
 
         new_request = CertificateRequest(
 

@@ -82,6 +82,16 @@ export function roleCanAccess(rule: AccessRule, role: string) {
   return rule.roles.includes(role as PolicyRole)
 }
 
+/** Each role's own home page. A signed-in user who opens another role's page is sent here. */
+export function roleHomePath(role: string) {
+  switch (role) {
+    case 'ADMIN': return '/admin'
+    case 'STAFF':
+    case 'BURIAL_ADMIN': return '/staff'
+    default: return '/dashboard'
+  }
+}
+
 /** Applied to all authenticated HTML and API responses, including redirects. */
 export const PRIVATE_CACHE_HEADERS = {
   'Cache-Control': 'private, no-store, no-cache, must-revalidate, max-age=0',

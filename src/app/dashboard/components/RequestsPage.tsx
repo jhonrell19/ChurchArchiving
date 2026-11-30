@@ -6,6 +6,8 @@ import { certificatePaymentLabel, isConfirmedCertificatePayment, isTestCertifica
 
 import identityConfig from '../../../../config/certificate_identity.json'
 import { confirmReturnedPayment } from '@/lib/paymentReturn'
+import CertificatePreviewDialog from '@/components/CertificatePreviewDialog'
+import ApproximateDateInput, { isValidApproximateDate } from '@/components/ApproximateDateInput'
 import { digitsOnly, isValidPastCalendarDate, isValidPersonName, philippineToday, sanitizePersonName } from '@/lib/fieldInput'
 import { useEffect, useState } from 'react'
 import { REQUEST_ICONS, STATUS_STYLE, inputCls } from '../data/ui'
@@ -216,6 +218,7 @@ const formatPeso = (amount: number | null | undefined) =>
 export default function RequestsPage() {
   const { toast, confirmAction } = useFeedback()
   const [paymentNotice,setPaymentNotice] = useState('')
+  const [previewId, setPreviewId] = useState<number | null>(null)
   useEffect(() => {
     const params = new URLSearchParams(location.search)
     const id = params.get('requestId')
@@ -309,8 +312,19 @@ export default function RequestsPage() {
   const [unredacted,setUnredacted] = useState(false)
   const [proof,setProof] = useState<File|null>(null)
   const [identityMessage,setIdentityMessage] = useState('')
-  const specs: {key:string;label:string;kind:string;required:boolean;options?:string[]}[] =
+  const specs: {key:string;label:string;kind:string;required:boolean;options?:string[];onlyWhenUnclear?:boolean}[] =
     identityConfig[toBackendType(activeType) as keyof typeof identityConfig] || []
+  // Find My Record: the archive is searched on the server before a request is sent.
+  type LookupOutcome = 'found' | 'multiple' | 'none' | 'error'
+  const [lookup, setLookup] = useState<{ outcome: LookupOutcome | null; key: string }>({ outcome: null, key: '' })
+  const [lookingUp, setLookingUp] = useState(false)
+  const lookupKey = JSON.stringify([activeType, formData.personName.trim(), formData.fatherFullName.trim(),
+    formData.motherFullName.trim(), ...specs.filter(f => f.kind !== 'choice').map(f => (identity[f.key] || '').trim())])
+  const lookupFresh = lookup.outcome !== null && lookup.key === lookupKey
+  const sacramentDateKey = specs.find(f => f.kind === 'approxDate')?.key
+  // Once a search was unclear, keep the optional extra fields open while the
+  // person types into them (typing makes the earlier result stale).
+  const [askMoreFor, setAskMoreFor] = useState<RequestType | null>(null)
   function clearIdentity() {
     setIdentity({}); setProof(null); setUnredacted(false); setIdentityMessage('')
   }
@@ -445,7 +459,61 @@ export default function RequestsPage() {
     }))
   }
 
-  const handleSubmit = async () => {
+  const findMyRecord = async () => {
+    if (lookingUp) return
+    const date = sacramentDateKey ? (identity[sacramentDateKey] || '').trim() : ''
+    const names = activeType === 'Marriage'
+      ? [formData.personName, identity.bride || '']
+      : [formData.personName, formData.fatherFullName, formData.motherFullName]
+    if (!names.every(n => isValidPersonName(n.trim()))) {
+      setIdentityMessage(activeType === 'Marriage'
+        ? 'Enter the full names of both spouses.'
+        : 'Enter the full name on the record, the father’s full name and the mother’s maiden name.')
+      return
+    }
+    if (!isValidApproximateDate(date, philippineToday())) {
+      setIdentityMessage('Enter the year, or the month and year, of the sacrament.'); return
+    }
+    setIdentityMessage('')
+    setLookingUp(true)
+    const key = lookupKey
+    try {
+      const res = await fetch('/api/backend/api/requests/archive-lookup', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+        body: JSON.stringify({
+          sacramentType: toBackendType(activeType), personName: formData.personName.trim(),
+          fatherFullName: formData.fatherFullName.trim(), motherFullName: formData.motherFullName.trim(),
+          spouse2Name: (identity.bride || '').trim(), date,
+          groomFather: identity.groomFather, groomMother: identity.groomMother,
+          brideFather: identity.brideFather, brideMother: identity.brideMother,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setLookup({ outcome: 'error', key })
+        setIdentityMessage(data.error || data.message || 'The archive search is unavailable right now.')
+        return
+      }
+      setLookup({ outcome: data.outcome as LookupOutcome, key })
+      if (data.outcome === 'multiple') setAskMoreFor(activeType)
+    } catch {
+      setLookup({ outcome: 'error', key })
+      setIdentityMessage('The archive search is unavailable right now. Check your connection.')
+    } finally {
+      setLookingUp(false)
+    }
+  }
+
+  const handleSubmit = async (askStaff = false) => {
+    if (loading) return
+    if (isSacrament && !lookupFresh) {
+      toast.warning('Select “Find My Record” first so we can search the church archives.')
+      return
+    }
+    if (isSacrament && lookup.outcome === 'none' && !askStaff) {
+      toast.warning('No matching record was found. Correct the details and search again, or ask the parish staff to search.')
+      return
+    }
     if (!profile) {
       toast.warning('Your account information is still loading. Please try again.')
       return
@@ -464,6 +532,9 @@ export default function RequestsPage() {
         if (!input) continue
         if (field.kind === 'name' && !isValidPersonName(input)) {
           setIdentityMessage('Enter a valid name for ' + field.label + '.'); return
+        }
+        if (field.kind === 'approxDate' && !isValidApproximateDate(input, philippineToday())) {
+          setIdentityMessage('Enter the year, month and year, or exact date for ' + field.label + '.'); return
         }
         if ((field.kind === 'date' || field.kind === 'yearDate') && !isValidPastCalendarDate(input)) {
           setIdentityMessage('Select a valid past date for ' + field.label + '.'); return
@@ -867,7 +938,7 @@ if (
 
               <div>
                 <label className="block font-display text-[11px] tracking-wider text-navy-mid mb-1.5">
-                  {activeType === 'Certificate of Ownership' ? 'Registered Lot Holder' : activeType === 'Land Agreement' ? 'Applicant / Name on Agreement' : activeType === 'Marriage' ? 'Groom’s full name' : 'Full name on the church record'} <span className="text-gold">*</span>
+                  {activeType === 'Certificate of Ownership' ? 'Registered Lot Holder' : activeType === 'Land Agreement' ? 'Applicant / Name on Agreement' : activeType === 'Marriage' ? 'Spouse 1 full name' : 'Full name on the church record'} <span className="text-gold">*</span>
                 </label>
                 <input
                   value={formData.personName}
@@ -879,7 +950,11 @@ if (
               </div>
 
               {isSacrament && <section className="md:col-span-2 grid gap-3 sm:grid-cols-2">
-                {specs.map(field => <label key={field.key}>{field.label} {field.required ? '*' : '(optional)'}
+                {specs.filter(field => !field.onlyWhenUnclear || askMoreFor === activeType).map(field => field.kind === 'approxDate'
+                  ? <div key={field.key} className="sm:col-span-2"><ApproximateDateInput label={field.label} required={field.required}
+                      today={philippineToday()} className={inputCls} value={identity[field.key] || ''}
+                      onChange={value => setIdentity(previous => ({ ...previous, [field.key]: value }))} /></div>
+                  : <label key={field.key}>{field.label} {field.required ? '*' : '(optional)'}
                   {field.options ? <select className={inputCls} value={identity[field.key]||''} onChange={e=>setIdentity({...identity,[field.key]:e.target.value})}>
                     <option value="">Select relationship</option>{field.options.map(v=><option key={v}>{v}</option>)}</select>
                   : <input required={field.required} maxLength={180}
@@ -912,7 +987,7 @@ if (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {(['motherFullName', 'fatherFullName'] as const).map(key => (
                       <label key={key} className="block text-sm font-medium text-slate-800">
-                        {key === 'motherFullName' ? 'Mother’s Full Name (including maiden name)' : 'Father’s Full Name'} *
+                        {key === 'motherFullName' ? 'Mother’s full maiden name' : 'Father’s full name'} *
                         <input className={`${inputCls} mt-1.5`} required maxLength={150}
                           autoComplete="off" value={formData[key]}
                           onChange={e => handleChange(key, e.target.value)} />
@@ -952,7 +1027,7 @@ if (
   </select>
 </div>
 
-              <div>
+              {!isSacrament && <div>
                 <label className="block font-display text-[11px] tracking-wider text-navy-mid mb-1.5">
                   {activeType === 'Certificate of Ownership' ? 'Approximate Agreement Date (if known)' : 'Approximate Record Date (if known)'}
                 </label>
@@ -963,7 +1038,7 @@ if (
                   onChange={e => handleChange('recordDateHint', e.target.value)}
                   className={inputCls}
                 />
-              </div>
+              </div>}
 
               {needsAvailableCemeteryLot && (
                 <div className="md:col-span-2 rounded-xl border border-sky-200 bg-sky-50 p-4">
@@ -1027,20 +1102,55 @@ if (
               </div>
             </div>
 
-            <div className="mt-6 pt-4 border-t border-gold/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="mt-6 pt-4 border-t border-gold/10 flex flex-col gap-4">
               <p className="font-body text-[12px] text-[#7890a6]">
                 Payment becomes available after the parish staff approves the request.
               </p>
 
-              <button
-                type="button"
-                onClick={handleSubmit}
-                disabled={loading || profileLoading || !profile || (needsAvailableCemeteryLot && (slotsLoading || Boolean(slotsError) || !selectedSlotId))}
-                className="flex items-center justify-center gap-2 font-display text-[12px] tracking-wider bg-navy text-gold px-5 py-2.5 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <i className="ti ti-send text-[14px]" />
-                {loading ? 'Submitting...' : 'Submit Request'}
-              </button>
+              {isSacrament && (
+                <div className="flex flex-col gap-3 sm:items-end">
+                  <button type="button" onClick={() => void findMyRecord()} disabled={lookingUp}
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border-2 border-slate-700 px-5 text-[15px] font-semibold text-slate-900 disabled:opacity-60">
+                    <i className="ti ti-search text-[16px]" aria-hidden="true" />
+                    {lookingUp ? 'Searching the church archives…' : 'Find My Record'}
+                  </button>
+                  <div aria-live="polite" className="max-w-xl text-[15px] leading-relaxed">
+                    {lookupFresh && lookup.outcome === 'found' && (
+                      <p className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-emerald-900">
+                        Good news! We found a possible matching record in our church archives. You may continue with your request. Church Staff will confirm it before anything is released.
+                      </p>
+                    )}
+                    {lookupFresh && lookup.outcome === 'multiple' && (
+                      <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
+                        We found possible matching records, but additional verification is needed. {activeType === 'Marriage' ? 'If you know the parents’ names, add them above and search again, or ' : ''}Continue and Church Staff will check the records with you.
+                      </p>
+                    )}
+                    {lookupFresh && lookup.outcome === 'none' && (
+                      <div className="rounded-lg border border-slate-300 bg-slate-50 p-3 text-slate-900">
+                        <p>We could not find a matching record using the information provided. Please check the details or request assistance from Church Staff.</p>
+                        <p className="mt-1 text-[14px] text-slate-700">Older records may be misspelled or not yet in the digital archive.</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-col gap-2 sm:items-end">
+                <button
+                  type="button"
+                  onClick={() => void handleSubmit()}
+                  disabled={loading || profileLoading || !profile || (isSacrament && (!lookupFresh || lookup.outcome === 'none')) || (needsAvailableCemeteryLot && (slotsLoading || Boolean(slotsError) || !selectedSlotId))}
+                  className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-navy px-5 text-[15px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <i className="ti ti-send text-[16px]" aria-hidden="true" />
+                  {loading ? 'Submitting…' : 'Submit Request'}
+                </button>
+                {isSacrament && lookupFresh && lookup.outcome === 'none' && (
+                  <button type="button" onClick={() => void handleSubmit(true)} disabled={loading}
+                    className="min-h-11 rounded-lg border border-slate-400 px-5 text-[15px] font-medium text-slate-900 disabled:opacity-50">
+                    Ask the parish staff to search for me
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -1112,9 +1222,11 @@ if (
                 const canUsePayMongo = req.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&
                   (canPayOnline || canSimulateTest || canResumeCheckout)
 
-                const canDownload =
+                // Official copy = signed, dry-sealed paper at the parish office.
+                // Online: a watermarked preview once Staff mark it Ready.
+                const canPreview =
                   Boolean(req.generatedFile) &&
-                  req.status === 'Released' &&
+                  ['Ready', 'Released'].includes(req.status) &&
                   confirmedPayment
 
                 return (
@@ -1237,13 +1349,13 @@ if (
 
                         {req.status === 'Ready' && confirmedPayment && (
                           <p className="font-body text-[12px] text-blue-700">
-                            Paid and ready. Waiting for the parish staff to release the document.
+                            Paid and ready. Collect the signed, dry-sealed certificate at the parish office. Bring a valid ID.
                           </p>
                         )}
 
                         {req.status === 'Released' && confirmedPayment && (
                           <p className="font-body text-[12px] text-green-700">
-                            Your document has been released and is available for download.
+                            Your official certificate was released at the parish office.
                           </p>
                         )}
 
@@ -1303,16 +1415,15 @@ if (
                           </button>
                         )}
 
-                        {canDownload && req.generatedFile && (
-                          <a
-                            href={`/api/backend/api/requests/${req.id}/download`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 font-display text-[11px] tracking-wider bg-navy text-gold px-4 py-2 rounded-lg"
+                        {canPreview && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewId(req.id)}
+                            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-navy px-4 py-2 text-[15px] font-medium text-white"
                           >
-                            <i className="ti ti-download text-[13px]" />
-                            Download Document
-                          </a>
+                            <i className="ti ti-eye text-[16px]" aria-hidden="true" />
+                            View preview
+                          </button>
                         )}
                       </div>
                     </div>
@@ -1330,6 +1441,9 @@ if (
             </div>
           )}
         </div>
+      )}
+      {previewId !== null && (
+        <CertificatePreviewDialog requestId={previewId} onClose={() => setPreviewId(null)} />
       )}
     </div>
   )

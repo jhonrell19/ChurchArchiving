@@ -15,9 +15,11 @@ from flask import (
 
     g,
 
+    make_response,
+
 )
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from docxtpl import DocxTemplate
@@ -29,6 +31,7 @@ from models import (
     CertificateRequest,
     CertificateIdentity,
     CertificateStatusHistory,
+    CertificateRelease,
     MassRecord,
     Announcement,
     CemeterySlot,
@@ -37,6 +40,9 @@ from models import (
     BurialRecord,
 )
 from document_templates import generate_official_draft, TemplateNotConfiguredError, TemplateDataError
+from certificate_preview import render_preview_png, PreviewUnavailable
+from walk_in import validate_walk_in, valid_person_name, approximate_date
+from archive_matching import find_record
 from ocr_fields import parse_official_form_fields
 import private_uploads
 from tesseract_runtime import find_tesseract_executable
@@ -59,6 +65,7 @@ from collections import Counter
 
 import unicodedata
 from sqlalchemy import func, text, or_
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from dotenv import load_dotenv
 
 
@@ -253,14 +260,19 @@ def serialize_request(r, metadata=None):
                 "recordData": json.loads(source.record_data) if source.record_data else {},
             }
 
+    identity = identities.get(r.id)
     if getattr(g, "user_role", None) == "USER":
         # A pending or approved request does not authorize reading the
         # matching sacramental archive's personal information.
         matched_document = None
+        # Find My Record hints (archive IDs, confidence) are for Staff only.
+        if isinstance(identity, dict):
+            identity = {k: v for k, v in identity.items() if k not in {
+                "lookupOutcome", "lookupConfidence", "suggestedDocumentId", "suggestionDecision"}}
 
     return {
 
-        "identity": identities.get(r.id),
+        "identity": identity,
         "history": histories.get(r.id, []),
         "id": r.id,
 
@@ -312,6 +324,7 @@ def serialize_request(r, metadata=None):
             r.purpose,
 
         "recordDateHint": r.record_date_hint,
+        "channel": r.channel or "online",
 
         "recordDetails": r.record_details,
 
@@ -2512,6 +2525,169 @@ def issue_request_code():
     return {"code":code}, 200, {"Cache-Control":"no-store"}
 
 
+LOOKUP_HOURLY_LIMIT, LOOKUP_DAILY_LIMIT = 10, 30
+
+
+@app.route("/api/requests/<int:request_id>/lookup-suggestion", methods=["POST"])
+def api_reject_lookup_suggestion(request_id):
+    """Staff reject the record Find My Record suggested; audited. Accepting uses select-record."""
+    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    if denied:
+        return denied
+    cert_request = db.session.get(CertificateRequest, request_id)
+    if not cert_request:
+        return {"error": "Request not found."}, 404
+    if not staff_can_access_request(cert_request):
+        return {"error": "Forbidden"}, 403
+    if (request.get_json(silent=True) or {}).get("decision") != "reject":
+        return {"error": "Only rejecting a suggestion is supported here."}, 400
+    identity = db.session.get(CertificateIdentity, request_id)
+    fields = dict(identity.fields or {}) if identity else {}
+    suggested = fields.get("suggestedDocumentId")
+    if not suggested:
+        return {"error": "This request has no suggested archive record."}, 409
+    fields["suggestionDecision"] = "rejected"
+    identity.fields = fields  # reassign so the JSON change is saved
+    db.session.add(AuditLog(user=getattr(g, "user_email", None) or "Staff",
+                            action=f"Rejected suggested archive record #{suggested} for request #{request_id}"))
+    db.session.commit()
+    return {"message": "Suggestion rejected. Search the archive manually.",
+            "request": serialize_request(cert_request)}, 200
+
+
+def _lookup_entry(kind, person, father, mother, extra):
+    """Normalise request details into the matcher's input (no archive data)."""
+    if kind == "marriage":
+        return {"spouse1": person or "", "spouse2": extra.get("bride") or "",
+                "date": extra.get("marriageDate"),
+                "spouse1Father": extra.get("groomFather"), "spouse1Mother": extra.get("groomMother"),
+                "spouse2Father": extra.get("brideFather"), "spouse2Mother": extra.get("brideMother")}
+    return {"person": person or "", "father": father or "", "mother": mother or "",
+            "date": extra.get("baptism") or extra.get("confirmation")}
+
+
+def _run_lookup(kind, entry):
+    documents = Document.query.filter(Document.sacrament_type == kind, Document.active.is_(True)).all()
+    return find_record(kind, entry, documents)
+
+
+def _lookup_fields(kind, entry):
+    """Internal Staff hints stored with the request identity. Never record contents."""
+    try:
+        outcome, document_id, confidence = _run_lookup(kind, entry)
+    except Exception:
+        app.logger.exception("Archive lookup failed during request submission")
+        return {"lookupOutcome": "unavailable"}
+    fields = {"lookupOutcome": outcome, "lookupConfidence": f"{confidence:.2f}"}
+    if document_id:
+        fields["suggestedDocumentId"] = str(document_id)
+    return fields
+
+
+@app.route("/api/requests/archive-lookup", methods=["POST"])
+def api_archive_lookup():
+    """Find My Record, before a parishioner submits a request.
+
+    Answers only found / multiple / none. Never returns names, dates, record
+    IDs or files, and is limited per account to slow guessing.
+    """
+    denied = require_roles("USER")
+    if denied:
+        return denied
+    data = request.get_json(silent=True) or {}
+    kind = str(data.get("sacramentType") or "").strip().lower()
+    if kind not in {"baptismal", "confirmation", "marriage"}:
+        return {"error": "Choose baptismal, confirmation, or marriage certificate."}, 400
+    clean = lambda key: " ".join(str(data.get(key) or "").split())
+    person = clean("personName")
+    if kind == "marriage":
+        names = [person, clean("spouse2Name")]
+        message = "Enter the full names of both spouses."
+    else:
+        names = [person, clean("fatherFullName"), clean("motherFullName")]
+        message = "Enter the full name on the record, the father's full name and the mother's maiden name."
+    if not all(valid_person_name(name) for name in names):
+        return {"error": message}, 400
+    try:
+        approximate = approximate_date(data.get("date"))
+    except ValueError as exc:
+        return {"error": str(exc)}, 400
+    if not approximate:
+        return {"error": "Enter the year, or the month and year, of the sacrament."}, 400
+    optional = {}
+    for key in ("groomFather", "groomMother", "brideFather", "brideMother"):
+        value = clean(key)
+        if value and not valid_person_name(value):
+            return {"error": "Parents' names may use letters, spaces, apostrophes, periods or hyphens only."}, 400
+        optional[key] = value or None
+
+    actor = getattr(g, "user_email", None) or f"user:{getattr(g, 'user_id', '')}"
+    now = datetime.utcnow()
+    try:
+        recent = (db.session.query(func.count(AuditLog.id))
+                  .filter(AuditLog.user == actor, AuditLog.action.like("Archive lookup%"))
+                  .filter(AuditLog.created_at >= now - timedelta(hours=1)).scalar() or 0)
+        today = (db.session.query(func.count(AuditLog.id))
+                 .filter(AuditLog.user == actor, AuditLog.action.like("Archive lookup%"))
+                 .filter(AuditLog.created_at >= now - timedelta(days=1)).scalar() or 0)
+        if recent >= LOOKUP_HOURLY_LIMIT or today >= LOOKUP_DAILY_LIMIT:
+            return {"error": "Too many searches. Please try again later or ask the parish office."}, 429
+        extra = {"bride": names[1] if kind == "marriage" else None, "marriageDate": approximate,
+                 "baptism": approximate, "confirmation": approximate, **optional}
+        entry = _lookup_entry(kind, person, names[1] if kind != "marriage" else None,
+                              names[2] if kind != "marriage" else None, extra)
+        outcome, _document_id, _confidence = _run_lookup(kind, entry)
+        # Audit the fact and outcome only, never the names searched.
+        db.session.add(AuditLog(user=actor, action=f"Archive lookup ({kind}): {outcome}"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Archive lookup failed")
+        return {"error": "The archive search is unavailable right now. You may still send your request for Staff to search."}, 503
+    return {"outcome": outcome}, 200
+
+
+@app.route("/api/requests/walk-in", methods=["POST"])
+def api_create_walk_in_request():
+    """Staff record a request from someone at the office, with no online account.
+
+    Same table, fee, archive matching, payment and release steps as online
+    requests. Never creates or edits a historical archive record.
+    """
+    denied = require_roles("STAFF")
+    if denied:
+        return denied
+    fields, error = validate_walk_in(request.get_json(silent=True), allowed_types_for_current_role())
+    if error:
+        return {"error": error}, 400
+    staff = getattr(g, "user_email", None)
+    if not staff:
+        return {"error": "Authenticated staff email required."}, 403
+    try:
+        base_fee = int(get_certificate_fees()[fields["sacrament_type"]])
+        walk_in = CertificateRequest(
+            requester_user_id=None, channel="walk_in", created_by_staff=staff,
+            base_fee=base_fee, urgent_fee=0, total_fee=base_fee, is_urgent=False,
+            payment_status="Unpaid", status="Pending", **fields,
+        )
+        db.session.add(walk_in)
+        db.session.flush()
+        db.session.add(AuditLog(
+            user=staff,
+            action=f"Recorded walk-in {fields['sacrament_type']} request #{walk_in.id} at the parish office",
+        ))
+        db.session.commit()
+        return {"message": "Walk-in request recorded.", "request": serialize_request(walk_in)}, 201
+    except (ProgrammingError, OperationalError):
+        db.session.rollback()
+        app.logger.exception("Walk-in request failed at the database layer")
+        return {"error": "The walk-in request could not be saved. Ask the administrator to apply the request channel migration."}, 503
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Walk-in request failed")
+        return {"error": "The walk-in request could not be saved. Nothing was recorded."}, 500
+
+
 @app.route("/api/requests", methods=["POST"])
 
 def api_create_request():
@@ -2770,6 +2946,14 @@ def api_create_request():
             # A signed-in, email-verified parishioner is already authenticated.
             # Staff independently verify the archive match before approval/release.
             # Do not require a second email OTP merely to submit a request.
+            sacrament_date = (identity.get("baptism") or identity.get("confirmation")
+                              or identity.get("marriageDate"))
+            record_date_hint = record_date_hint or sacrament_date
+            # Re-run Find My Record on the server; the browser's earlier answer is
+            # never trusted. Stored only for Staff; never shown to the parishioner.
+            identity.update(_lookup_fields(sacrament_type, _lookup_entry(
+                sacrament_type, person_name, parents.get("fatherFullName"),
+                parents.get("motherFullName"), identity)))
 
         new_request = CertificateRequest(
 
@@ -3275,14 +3459,23 @@ def api_update_request_status(request_id):
                     "error": "Official release requires a verified real cash receipt or live payment."
                 }, 409
 
+            release_record, release_error = _physical_release_record(cert_request, data)
+            if release_error:
+                return {"error": release_error}, 400
+
         cert_request.status = status
 
         if remarks is not None:
             cert_request.remarks = remarks
 
+        action = f"Updated request #{cert_request.id} status to {status}"
+        if status == "Released":
+            db.session.add(release_record)
+            action = (f"Released request #{cert_request.id} at the parish office to "
+                      f"{release_record.released_to_relationship.lower()}; ID checked")
         log = AuditLog(
             user=getattr(g, "user_email", None) or "Admin",
-            action=f"Updated request #{cert_request.id} status to {status}",
+            action=action,
             document_id=cert_request.matched_document_id,
         )
 
@@ -3294,9 +3487,52 @@ def api_update_request_status(request_id):
             "request": serialize_request(cert_request),
         }, 200
 
+    except (ProgrammingError, OperationalError):
+        # Almost always: deploy/migrations/20261130_certificate_release.sql not applied.
+        db.session.rollback()
+        app.logger.exception("Status update failed at the database layer")
+        return {"error": "The release record could not be saved. Ask the administrator to apply the certificate release migration. Nothing was changed."}, 503
     except Exception as e:
         db.session.rollback()
         return {"error": "The parish service encountered an internal error. Check backend logs."}, 500
+
+
+RELEASE_RELATIONSHIPS = ("Requester", "Authorized representative", "Parent or guardian")
+
+
+def _valid_person_name(name):
+    """Same rule as names on requests: letters, spaces, . - ' only."""
+    return (2 <= len(name) <= 150 and any(c.isalpha() for c in name)
+            and all(c.isalpha() or unicodedata.category(c).startswith("M")
+                    or c in " .-'’" for c in name))
+
+
+def _physical_release_record(cert_request, data):
+    """Validate who physically received the signed, dry-sealed certificate.
+
+    Returns (CertificateRelease, None) or (None, error message). Nothing is
+    invented: every field comes from the Staff member at the counter.
+    """
+    name = " ".join(str(data.get("releasedToName") or "").split())
+    relationship = str(data.get("releasedToRelationship") or "").strip()
+    notes = str(data.get("releaseNotes") or "").strip()
+    if not _valid_person_name(name):
+        return None, "Enter the full name of the person who received the certificate."
+    if relationship not in RELEASE_RELATIONSHIPS:
+        return None, "Choose who received the certificate: requester, authorized representative, or parent or guardian."
+    if data.get("idChecked") is not True:
+        return None, "Check the recipient's ID before releasing the certificate."
+    if len(notes) > 500:
+        return None, "Release notes must be 500 characters or fewer."
+    actor = getattr(g, "user_email", None) or f"user:{getattr(g, 'user_id', '')}"
+    return CertificateRelease(
+        request_id=cert_request.id,
+        released_to_name=name,
+        released_to_relationship=relationship,
+        id_checked=True,
+        notes=notes or None,
+        released_by=actor,
+    ), None
 
 
 @app.route("/api/requests/<int:request_id>/select-record", methods=["PATCH"])
@@ -3565,10 +3801,11 @@ def api_download_request_document(request_id):
     user_id = current_user_id()
 
     if role == "USER":
+        # Official certificates are signed, dry-sealed paper released at the
+        # parish office. Parishioners see a watermarked preview instead.
         if not user_id or cert_request.requester_user_id != user_id:
             return {"error": "Forbidden"}, 403
-        if cert_request.status != "Released" or cert_request.payment_status != "Paid" or _payment_is_test_only(cert_request):
-            return {"error": "This document is not available for download yet."}, 403
+        return {"error": "The official certificate is released on paper at the parish office. Use View preview to see a copy marked FOR VIEWING ONLY."}, 403
     elif role in {"STAFF", "BURIAL_ADMIN"}:
         if not staff_can_access_request(cert_request):
             return {"error": "Forbidden"}, 403
@@ -3597,6 +3834,81 @@ def api_download_request_document(request_id):
         as_attachment=True,
         download_name=posixpath.basename(normalized),
     )
+
+
+PREVIEW_STATUSES = {"Ready", "Released"}
+
+
+@app.route("/api/requests/<int:request_id>/preview", methods=["GET"])
+def api_request_preview(request_id):
+    """Watermarked, reduced-resolution PNG: FOR VIEWING ONLY, never official.
+
+    Available after Staff mark the certificate Ready (Staff authorisation)
+    and a verified real payment exists. Same ownership checks as before.
+    """
+    cert_request = db.session.get(CertificateRequest, request_id)
+    if not cert_request:
+        return {"error": "Request not found."}, 404
+    role = getattr(g, "user_role", None)
+    if role == "USER":
+        if not current_user_id() or cert_request.requester_user_id != current_user_id():
+            return {"error": "Forbidden"}, 403
+        if (cert_request.status not in PREVIEW_STATUSES or cert_request.payment_status != "Paid"
+                or _payment_is_test_only(cert_request)):
+            return {"error": "A preview is available after payment is verified and Staff mark the certificate ready."}, 403
+    elif role in {"STAFF", "BURIAL_ADMIN"}:
+        if not staff_can_access_request(cert_request):
+            return {"error": "Forbidden"}, 403
+    else:
+        return {"error": "Forbidden"}, 403
+    if not cert_request.generated_file:
+        return {"error": "No certificate file is attached yet."}, 404
+    physical_path = readable_upload(normalize_path(cert_request.generated_file))
+    if not os.path.isfile(physical_path):
+        return {"error": "Certificate file is missing."}, 404
+    try:
+        png = render_preview_png(physical_path)
+    except PreviewUnavailable as exc:
+        return {"error": str(exc)}, 415
+    except Exception:
+        app.logger.exception("Preview rendering failed for request %s", request_id)
+        return {"error": "The preview could not be prepared. Ask the parish office."}, 500
+    response = make_response(png)
+    response.headers["Content-Type"] = "image/png"
+    response.headers["Content-Disposition"] = f'inline; filename="IFI-REQ-{request_id:04d}-preview.png"'
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@app.route("/api/requests/<int:request_id>/release-record", methods=["GET"])
+def api_request_release_record(request_id):
+    """Staff view of who physically received the certificate."""
+    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    if denied:
+        return denied
+    cert_request = db.session.get(CertificateRequest, request_id)
+    if not cert_request:
+        return {"error": "Request not found."}, 404
+    if not staff_can_access_request(cert_request):
+        return {"error": "Forbidden"}, 403
+    try:
+        record = db.session.get(CertificateRelease, request_id)
+    except (ProgrammingError, OperationalError):
+        db.session.rollback()
+        return {"error": "Release records are not available until the release migration is applied."}, 503
+    if not record:
+        # Releases made before this feature have no recipient on file; say so, invent nothing.
+        return {"recorded": False}, 200
+    return {
+        "recorded": True,
+        "releasedToName": record.released_to_name,
+        "releasedToRelationship": record.released_to_relationship,
+        "idChecked": record.id_checked,
+        "notes": record.notes,
+        "releasedBy": record.released_by,
+        "releasedAt": record.released_at.isoformat() if record.released_at else None,
+    }, 200
 
 
 @app.route("/download/<path:filepath>")

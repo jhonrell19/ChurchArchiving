@@ -2,7 +2,7 @@ name: Phase 8 offline verification
 
 on:
   pull_request:
-    branches: [staging]
+    branches: [staging, dev/evaluator-revisions]
   workflow_dispatch:
 
 permissions:
@@ -49,6 +49,8 @@ jobs:
           node tests/test_certificate_payment_guard.cjs
           node tests/test_parishioner_payment_ui.cjs
           node --experimental-strip-types tests/test_payment_return_confirmation.mjs
+          node --experimental-strip-types tests/test_approximate_date.mjs
+          node --experimental-strip-types tests/test_role_home_redirect.mjs
           node tests/test_completion_payment_sms.cjs
       - name: PayMongo webhook and Twilio OTP mocked tests
         run: |

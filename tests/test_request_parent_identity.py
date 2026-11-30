@@ -41,6 +41,12 @@ class RequestIdentityTests(unittest.TestCase):
         # Keep the existing SQLite request integration test exercising it.
         scope['app'] = app
         load_function('_active_request_archive_cutoff', scope)
+        # Find My Record runs again on the server at submission (Staff-only hint).
+        from church_backend.archive_matching import find_record
+        from church_backend.models import Document
+        scope.update(Document=Document, find_record=find_record)
+        for helper in ('_lookup_entry', '_run_lookup', '_lookup_fields'):
+            load_function(helper, scope)
         app.add_url_rule('/requests', methods=['GET'], view_func=load_function('api_get_requests', scope))
         app.add_url_rule('/requests', methods=['POST'], view_func=load_function('api_create_request', scope))
         self.client = app.test_client()
@@ -56,7 +62,8 @@ class RequestIdentityTests(unittest.TestCase):
     def test_required_fields_matching_and_legacy(self):
         payload = dict(personName='Ana Sample', purpose='Personal copy', sacramentType='baptismal',
                        motherFullName='Ana María Dela Cruz', fatherFullName="Emil O’Reyes")
-        payload.update(identity={'birthDate':'1990-04-12','relationship':'Self'})
+        # Evaluator-simplified form: approximate baptism date + relationship only.
+        payload.update(identity={'baptism':'1990','relationship':'Self'})
         # Email verification happens at account sign-in, never at each request.
         # The backend still validates identity details and saves them for staff review.
         for key in ['motherFullName', 'fatherFullName']:
@@ -67,14 +74,20 @@ class RequestIdentityTests(unittest.TestCase):
         self.assertEqual(self.client.post('/requests', json={**payload, 'recordDateHint': '2018'}).status_code, 400)
         self.assertEqual(self.client.post('/requests', json={**payload, 'recordDateHint': '2099-01-01'}).status_code, 400)
         self.assertEqual(self.client.post('/requests', json={**payload, 'recordDateHint': '2023-02-29'}).status_code, 400)
-        self.assertEqual(self.client.post('/requests', json={
-            **payload, 'identity': {**payload['identity'], 'page': '12A'}
-        }).status_code, 400)
+        for bad_date in ['2099', 'March 1990', '1990-13', '']:
+            self.assertEqual(self.client.post('/requests', json={
+                **payload, 'identity': {**payload['identity'], 'baptism': bad_date}
+            }).status_code, 400, bad_date)
         saved = self.client.post('/requests', json={**payload, 'recordDateHint': '2000-02-29'})
         self.assertEqual(saved.status_code, 201, saved.json)
         self.assertEqual(saved.json['request']['recordDateHint'], '2000-02-29')
         self.assertEqual(saved.json['request']['motherFullName'], payload['motherFullName'])
         self.assertNotIn('requesterAddress', saved.json['request'])
+        # The server-side archive search result is stored for Staff only.
+        stored = db.session.get(CertificateIdentity, saved.json['request']['id']).fields
+        self.assertEqual(stored['lookupOutcome'], 'none')
+        self.assertNotIn('lookupOutcome', saved.json['request']['identity'])
+        self.assertEqual(saved.json['request']['identity']['baptism'], '1990')
         self.uid = 2
         self.assertEqual(self.client.get('/requests?page=1').json['requests'], [])
         self.assertEqual(self.client.post('/requests', json={**payload, 'motherFullName': 'Rosa Sample'}).status_code, 201)

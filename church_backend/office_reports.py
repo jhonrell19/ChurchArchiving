@@ -40,23 +40,25 @@ def certificate_report():
     # Revenue excludes demo/test payments and unpaid request quotes.
     collected = case(((Record.payment_status == 'Paid') &
                       (func.upper(Record.payment_method).in_(['CASH', 'PAYMONGO_LIVE'])), Record.total_fee), else_=0)
-    query = db.session.query(month, Record.sacrament_type, Record.status,
+    channel = func.coalesce(Record.channel, 'online')
+    query = db.session.query(month, Record.sacrament_type, channel, Record.status,
                              func.count(Record.id), func.sum(collected)).filter(
         Record.sacrament_type.in_(scope), timestamp >= first, timestamp < last)
     if by_payment:
         query = query.filter(Record.payment_status == "Paid",
                              func.upper(Record.payment_method).in_(["CASH", "PAYMONGO_LIVE"]))
-    for key, column in [('type', Record.sacrament_type), ('status', Record.status), ('method', Record.payment_method)]:
+    for key, column in [('type', Record.sacrament_type), ('status', Record.status), ('method', Record.payment_method),
+                        ('channel', channel)]:
         value = request.args.get(key)
         if value:
             query = query.filter(column == value)
-    rows = [dict(month=m, type=t, status=s, requests=n, collected=int(p or 0))
-            for m, t, s, n, p in query.group_by(month, Record.sacrament_type, Record.status)
-            .order_by(month, Record.sacrament_type, Record.status)]
+    rows = [dict(month=m, type=t, channel=c, status=s, requests=n, collected=int(p or 0))
+            for m, t, c, s, n, p in query.group_by(month, Record.sacrament_type, channel, Record.status)
+            .order_by(month, Record.sacrament_type, channel, Record.status)]
     if fmt == "json":
         return {"rows": rows, "from": start.isoformat(), "to": end.isoformat(), "types": scope}
-    columns = ["Month", "Certificate", "Status", "Requests", "Collected PHP"]
-    values = [[r[k] for k in ("month", "type", "status", "requests", "collected")] for r in rows]
+    columns = ["Month", "Certificate", "Channel", "Status", "Requests", "Collected PHP"]
+    values = [[r[k] for k in ("month", "type", "channel", "status", "requests", "collected")] for r in rows]
     output = BytesIO()
     if fmt == "xlsx":
         from openpyxl import Workbook
@@ -67,7 +69,7 @@ def certificate_report():
         sheet.append(columns)
         for row in values:
             sheet.append(row)
-            for cell in sheet[sheet.max_row][:3]:
+            for cell in sheet[sheet.max_row][:4]:
                 cell.data_type = "s"
         sheet.freeze_panes = "A3"
         workbook.save(output)

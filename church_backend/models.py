@@ -85,6 +85,11 @@ class CertificateRequest(db.Model):
     record_date_hint = db.Column(db.String(100), nullable=True)
     record_details = db.Column(db.String(500), nullable=True)
 
+    # How the request arrived: 'online' (parishioner account) or 'walk_in'
+    # (Staff at the office, no account). deploy/migrations/20261130_request_channel.sql
+    channel = db.Column(db.Text, nullable=False, default="online", server_default="online")
+    created_by_staff = db.Column(db.Text, nullable=True)
+
     # REGULAR / URGENT
     is_urgent = db.Column(
         db.Boolean,
@@ -313,6 +318,21 @@ class CertificateIdentity(db.Model):
     proof_type = db.Column(db.Text)
     verified_email = db.Column(db.Text, nullable=False)
     verified_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
+
+
+class CertificateRelease(db.Model):
+    """Who physically received the signed, dry-sealed certificate.
+
+    Created only by the Staff release action; never edited (append-only
+    trigger in deploy/migrations/20261130_certificate_release.sql).
+    """
+    request_id = db.Column(db.Integer, db.ForeignKey("certificate_request.id"), primary_key=True)
+    released_to_name = db.Column(db.Text, nullable=False)
+    released_to_relationship = db.Column(db.Text, nullable=False)
+    id_checked = db.Column(db.Boolean, nullable=False)
+    notes = db.Column(db.Text)
+    released_by = db.Column(db.Text, nullable=False)
+    released_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
 
 
 class CertificateStatusHistory(db.Model):

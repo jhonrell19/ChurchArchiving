@@ -18,6 +18,14 @@ function DetailGroup({title, rows}: {title: string; rows: [string, string | null
 
 const SACRAMENTAL_CATEGORIES = new Set(['baptismal', 'confirmation', 'marriage'])
 
+// Fields earlier versions of the form collected. Older requests keep showing them.
+const LEGACY_IDENTITY_LABELS: Record<string, string> = {
+  birthDate: 'Date of birth', birthPlace: 'Place of birth', godparents: 'Godparents’ names',
+  sponsor: 'Sponsor’s name', historicContact: 'Historical address or contact', groomBirth: 'Spouse 1 birthdate',
+  brideBirth: 'Spouse 2 birthdate', church: 'Parish or church', book: 'Book number', page: 'Page number',
+  line: 'Line number', priest: 'Officiating priest’s name',
+}
+
 export default function RequestDetails({request: r, documentType, office=false}: {request: Details; documentType: string; office?:boolean}) {
   const isSacramental = SACRAMENTAL_CATEGORIES.has(r.sacramentType)
   const subjectLabel = r.sacramentType === 'ownership'
@@ -32,10 +40,12 @@ export default function RequestDetails({request: r, documentType, office=false}:
     <DetailGroup title={office ? "Requested information" : "Request information"} rows={[
       ['Certificate / document', documentType], [subjectLabel, r.personName],
       ...(isSacramental && (r.sacramentType !== 'marriage' || !r.identity) ? [
-        ['Mother’s full name (including maiden name)', r.motherFullName],
+        ['Mother’s full maiden name', r.motherFullName],
         ['Father’s full name', r.fatherFullName],
       ] as [string, string | null | undefined][] : []),
       ...(r.identity ? specs.filter(f => r.identity?.[f.key]).map(f => [f.label,String(r.identity?.[f.key])] as [string,string]) : []),
+      ...(r.identity ? Object.entries(LEGACY_IDENTITY_LABELS).filter(([key]) => r.identity?.[key] && !specs.some(f => f.key === key))
+        .map(([key, label]) => [label, String(r.identity?.[key])] as [string, string]) : []),
       ...(r.identity ? [['Copy requested', r.identity.unredacted ? 'Unredacted' : 'Redacted'] as [string,string]] : []),
       ['Purpose', r.purpose],
       [r.sacramentType === 'ownership' ? 'Agreement date (if known)' : 'Approximate record date / year', r.recordDateHint],

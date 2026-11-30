@@ -7,6 +7,10 @@ import { isConfirmedCertificatePayment, isTestCertificatePayment } from '@/lib/c
 import NotificationOutboxControl from './NotificationOutboxControl'
 import CashReceiptPanel from './CashReceiptPanel'
 import TestPaymentReconciliationPanel from './TestPaymentReconciliationPanel'
+import WalkInRequestForm from './WalkInRequestForm'
+import ReleaseRecordSummary, {
+  EMPTY_RELEASE_FORM, RELEASE_RELATIONSHIPS, type ReleaseForm, type ReleaseRelationship,
+} from './ReleaseRecordSummary'
 
 import { useEffect, useRef, useState } from 'react'
 import { CERT_ICONS } from '../data/ui'
@@ -34,6 +38,7 @@ type CertificateRequest = {
   history?: {status:string;at:string}[]
   requesterUserId: number | null
   requesterName: string
+  channel?: 'online' | 'walk_in' | 'imported'
   requesterEmail: string
   contactNumber: string
   motherFullName: string | null
@@ -92,6 +97,40 @@ const toDisplayType = (type: string) => {
 const getRequestIcon = (type: string) =>
   CERT_ICONS[toDisplayType(type)] || CERT_ICONS[type] || 'ti-file-certificate'
 
+const LOOKUP_TEXT: Record<string, string> = {
+  found: 'Find My Record found one likely archive record.',
+  multiple: 'Find My Record found more than one possible record. Verify carefully.',
+  none: 'Find My Record found no match. The parishioner asked Staff to search manually.',
+  unavailable: 'The automatic archive search was unavailable when this was submitted.',
+}
+
+/** Staff-only hint from the server-side archive search. Never proof of identity. */
+function LookupSuggestion({ item, busy, onAccept, onReject }: {
+  item: { identity?: Record<string, string | boolean>; matchedDocumentId?: number | null }
+  busy: boolean; onAccept: () => void; onReject: () => void
+}) {
+  const outcome = String(item.identity?.lookupOutcome || '')
+  if (!outcome) return null
+  const suggested = String(item.identity?.suggestedDocumentId || '')
+  const rejected = item.identity?.suggestionDecision === 'rejected'
+  const open = suggested && !rejected && !item.matchedDocumentId
+  return (
+    <div className="mb-3 rounded-lg border border-slate-300 bg-slate-50 p-3 text-[15px] text-slate-900">
+      <p>{LOOKUP_TEXT[outcome] ?? 'Automatic archive search result recorded.'}
+        {suggested && !rejected && <> Suggested: archive record #{suggested} (confidence {String(item.identity?.lookupConfidence || '?')}).</>}
+        {rejected && <> The suggested record was rejected by Staff.</>}
+      </p>
+      {open && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" disabled={busy} onClick={onAccept} className="portal-primary-btn min-h-11">Use suggested record</button>
+          <button type="button" disabled={busy} onClick={onReject}
+            className="min-h-11 rounded-lg border border-slate-400 px-4 text-slate-900">Reject suggestion</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const formatPeso = (amount: number | null | undefined) =>
   `₱${Number(amount || 0).toLocaleString('en-PH')}`
 
@@ -123,6 +162,11 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
   const [searchTerms, setSearchTerms] = useState<Record<number, string>>({})
   const [searchResults, setSearchResults] = useState<Record<number, ArchiveDocument[]>>({})
   const [releaseFiles, setReleaseFiles] = useState<Record<number, File | null>>({})
+  // Who physically receives the signed, dry-sealed certificate at the counter.
+  const [releaseForms, setReleaseForms] = useState<Record<number, ReleaseForm>>({})
+  const releaseForm = (id: number): ReleaseForm => releaseForms[id] ?? EMPTY_RELEASE_FORM
+  const setReleaseField = (id: number, patch: Partial<ReleaseForm>) =>
+    setReleaseForms(current => ({ ...current, [id]: { ...(current[id] ?? EMPTY_RELEASE_FORM), ...patch } }))
 
   const [page, setPage] = useState(1)
   const [query, setQuery] = useState('')
@@ -201,6 +245,32 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
     }
   }
 
+  // Find My Record suggestion: Staff accept (select-record, audited) or reject (audited).
+  const decideSuggestion = async (item: CertificateRequest, accept: boolean) => {
+    const suggested = Number(item.identity?.suggestedDocumentId)
+    if (!suggested) return
+    const confirmed = await confirmAction(accept
+      ? `Use archive record #${suggested}, suggested by Find My Record, as the source record? Open it and check the names, parents and date before approving.`
+      : `Reject the suggested archive record #${suggested}? You can then search the archive manually.`)
+    if (!confirmed) return
+    try {
+      setBusyId(item.id)
+      const res = accept
+        ? await fetch(`/api/backend/api/requests/${item.id}/select-record`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ documentId: suggested }) })
+        : await fetch(`/api/backend/api/requests/${item.id}/lookup-suggestion`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ decision: 'reject' }) })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) { toast.error(data.error || data.message || 'The suggestion could not be updated.'); return }
+      await loadRequests()
+      if (accept) setActiveStep({ requestId: item.id, step: 'verify' })
+    } catch {
+      toast.error('The suggestion could not be updated right now.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const selectSourceRecord = async (item: CertificateRequest, document: ArchiveDocument) => {
     const confirmed = await confirmAction(
       `Use ${document.personName} (${document.certificateNumber || `Archive #${document.id}`}) as the verified source record for this request?`
@@ -259,6 +329,15 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
         toast.warning('Upload the final release document before releasing it.')
         return
       }
+      const form = releaseForm(item.id)
+      if (form.name.trim().length < 2) {
+        toast.warning('Enter the full name of the person receiving the certificate.')
+        return
+      }
+      if (!form.idChecked) {
+        toast.warning("Check the recipient's ID before releasing the certificate.")
+        return
+      }
     }
 
     const remarks =
@@ -266,14 +345,18 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
         ? 'The archive record has been verified. Staff is preparing the final document.'
         : status === 'Rejected'
           ? 'Your request has been rejected. Please contact the parish office for more information.'
-          : 'Your requested document has been released and is available for download.'
+          : 'Your official certificate was released at the parish office.'
 
     try {
       setBusyId(item.id)
       const res = await fetch(`/api/backend/api/requests/${item.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, remarks }),
+        body: JSON.stringify(status === 'Released'
+          ? { status, remarks, releasedToName: releaseForm(item.id).name.trim(),
+              releasedToRelationship: releaseForm(item.id).relationship,
+              idChecked: releaseForm(item.id).idChecked }
+          : { status, remarks }),
       })
       const data = await res.json().catch(() => ({}))
 
@@ -408,6 +491,9 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
         <p className="font-body text-slate-500 text-[14px] mt-1">{readOnly ? "Review certificate requests and verify requester information." : description}</p>
       </div>
 
+      {!readOnly && office === 'main' && (
+        <WalkInRequestForm onCreated={id => { void loadRequests(); setExpandedRequestId(id) }} />
+      )}
       {!readOnly && (
         <details className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-3">
           <summary className="cursor-pointer text-sm font-semibold text-slate-700">Notification management</summary>
@@ -522,6 +608,11 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
                         <span className="font-display text-xs tracking-wider text-slate-500">
                           IFI-REQ-{item.id.toString().padStart(4, '0')}
                         </span>
+                        {item.channel === 'walk_in' && (
+                          <span className="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
+                            Walk-in
+                          </span>
+                        )}
                         {item.isUrgent && (
                           <span className="font-display text-xs tracking-wider uppercase bg-orange-100 text-orange-700 border border-orange-200 px-2 py-0.5 rounded-full">
                             Urgent
@@ -615,6 +706,9 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
                       )}
 
                       <>
+                          <LookupSuggestion item={item} busy={busyId === item.id}
+                            onAccept={() => void decideSuggestion(item, true)}
+                            onReject={() => void decideSuggestion(item, false)} />
                           <div className="flex items-center gap-2 flex-wrap">
                             <input
                               type="text"
@@ -843,8 +937,32 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
                             )}
                             {!readOnly && item.status === 'Ready' && (
                               canRelease ? (
-                                <button type="button" className="portal-primary-btn min-h-11" disabled={isBusy}
-                                  onClick={() => void updateStatus(item, 'Released')}>Release verified certificate</button>
+                                <fieldset className="space-y-3 rounded-lg border border-slate-200 p-4">
+                                  <legend className="px-1 text-base font-semibold text-slate-900">Hand over the signed, dry-sealed certificate</legend>
+                                  <label className="block text-[15px] text-slate-800">
+                                    Received by (full name)
+                                    <input type="text" autoComplete="off" maxLength={150}
+                                      className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-[15px]"
+                                      value={releaseForm(item.id).name}
+                                      onChange={event => setReleaseField(item.id, { name: event.target.value })} />
+                                  </label>
+                                  <label className="block text-[15px] text-slate-800">
+                                    Relationship to the request
+                                    <select className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-[15px]"
+                                      value={releaseForm(item.id).relationship}
+                                      onChange={event => setReleaseField(item.id, { relationship: event.target.value as ReleaseRelationship })}>
+                                      {RELEASE_RELATIONSHIPS.map(option => <option key={option} value={option}>{option}</option>)}
+                                    </select>
+                                  </label>
+                                  <label className="flex min-h-11 items-center gap-3 text-[15px] text-slate-800">
+                                    <input type="checkbox" className="h-5 w-5"
+                                      checked={releaseForm(item.id).idChecked}
+                                      onChange={event => setReleaseField(item.id, { idChecked: event.target.checked })} />
+                                    I checked the recipient&apos;s valid ID{releaseForm(item.id).relationship === 'Authorized representative' ? ' and authorization letter' : ''}
+                                  </label>
+                                  <button type="button" className="portal-primary-btn min-h-11" disabled={isBusy}
+                                    onClick={() => void updateStatus(item, 'Released')}>Record release</button>
+                                </fieldset>
                               ) : (
                                 <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                                   {item.paymentMethod === 'PAYMONGO_TEST_RECONCILED'
@@ -855,7 +973,7 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
                                 </p>
                               )
                             )}
-                            {item.status === 'Released' && <p className="text-sm font-semibold text-emerald-800">Release completed and recorded by parish staff.</p>}
+                            {item.status === 'Released' && <ReleaseRecordSummary requestId={item.id} />}
                             <section className="border-t border-slate-200 pt-4">
                               <h4 className="text-base font-semibold text-slate-900">Recorded status changes</h4>
                               {item.history?.length ? (

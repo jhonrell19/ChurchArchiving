@@ -22,8 +22,9 @@ const record = userPage.slice(
   userPage.indexOf('Notes', userPage.indexOf('Full name on the church record')),
 )
 assert.match(record, /\{needsParentNames && \(/)
-assert.match(record, /Mother’s Full Name \(including maiden name\)/)
-assert.match(record, /Father’s Full Name/)
+// Evaluator wording: father's full name and mother's full MAIDEN name.
+assert.match(record, /Mother’s full maiden name/)
+assert.match(record, /Father’s full name/)
 assert.match(userPage, /SACRAMENTAL_TYPES = new Set<RequestType>\(\['Baptismal', 'Confirmation', 'Marriage'\]\)/)
 assert.match(userPage, /motherFullName: needsParentNames \?/)
 assert.match(userPage, /fatherFullName: needsParentNames \?/)
@@ -71,4 +72,14 @@ assert.match(server, /purpose_name == "Apply for Cemetery Lot Agreement"/)
 assert.match(server, /if sacrament_type == "land_agreement" and purpose_name/)
 assert.match(staff, /const canAutoGenerate = \['baptismal', 'confirmation', 'marriage'\]/)
 assert.doesNotMatch(staff, /No automatic ownership-certificate template is configured/)
+// Find My Record: submit waits for a search of the CURRENT details; "not found"
+// offers staff help; optional spouse-parent fields stay open while typing.
+assert.match(userPage, /if \(isSacrament && !lookupFresh\) \{/)
+assert.match(userPage, /Ask the parish staff to search for me/)
+assert.match(userPage, /specs\.filter\(field => !field\.onlyWhenUnclear \|\| askMoreFor === activeType\)/)
+assert.doesNotMatch(userPage, /onlyWhenUnclear \|\| \(lookupFresh/, 'typing must not hide the extra fields')
+for (const text of ['Good news! We found a possible matching record in our church archives.',
+  'We found possible matching records, but additional verification is needed.',
+  'We could not find a matching record using the information provided. Please check the details or request assistance from Church Staff.'])
+  assert.ok(userPage.includes(text), 'evaluator wording: ' + text)
 console.log('PASS request-only identity placement, category validation, land copies without lot lookup, no unsupported staff templates')

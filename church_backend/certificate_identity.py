@@ -6,6 +6,11 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
+try:  # run from church_backend/ (production) or imported as a package (tests)
+    from walk_in import approximate_date
+except ImportError:
+    from church_backend.walk_in import approximate_date
+
 FIELDS = json.loads((Path(__file__).resolve().parents[1] / "config" / "certificate_identity.json").read_text(encoding="utf-8"))
 
 
@@ -31,6 +36,11 @@ def validate_identity(category, data, person_name):
             raise ValueError("Check " + spec["label"])
         if spec["key"] in {"page", "line"} and value and (not value.isascii() or not value.isdecimal()):
             raise ValueError("Enter numbers only for " + spec["label"])
+        if kind == "approxDate":
+            try:
+                value = approximate_date(value)
+            except ValueError as exc:
+                raise ValueError(f"{spec['label']}: {exc}") from None
         if kind in {"date", "yearDate"}:
             try:
                 when = date(int(value), 1, 1) if kind == "yearDate" and len(value) == 4 else date.fromisoformat(value)

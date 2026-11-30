@@ -26,12 +26,14 @@ class PaymentDateReportTests(unittest.TestCase):
         with app.app_context():
             db.session.execute(text("""CREATE TEMP TABLE certificate_request (
               id integer, sacrament_type text, status text, created_at timestamp,
-              paid_at timestamp, payment_method text, payment_status text, total_fee integer)"""))
+              paid_at timestamp, payment_method text, payment_status text, total_fee integer,
+              channel text DEFAULT 'online')"""))
             for i, (category, method, amount) in enumerate([
                 ("baptismal", "CASH", 50), ("baptismal", "PAYMONGO_TEST", 99),
                 ("burial", "CASH", 100), ("baptismal", "PAYMONGO_LIVE", 75)
             ]):
-                db.session.execute(text("""INSERT INTO pg_temp.certificate_request VALUES
+                db.session.execute(text("""INSERT INTO pg_temp.certificate_request
+                    (id,sacrament_type,status,created_at,paid_at,payment_method,payment_status,total_fee) VALUES
                     (:id,:cat,'Released','2026-10-01','2026-10-31 16:10',:method,'Paid',:amount)"""),
                     {"id": i+1, "cat": category, "method": method, "amount": amount})
             client = app.test_client()

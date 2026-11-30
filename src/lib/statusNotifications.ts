@@ -32,7 +32,7 @@ export function deriveEvent(action: NotificationAction, req: NotificationSnapsho
     if (req.status === 'Rejected')
       return { kind: 'rejected', text: 'Smart Parish: ' + code + ' needs your attention. Log in to review the request decision.' }
     if (req.status === 'Released')
-      return { kind: 'released', text: 'Smart Parish: ' + code + ' was marked released by staff. Confirm physical pickup of the signed original with the parish office.' }
+      return { kind: 'released', text: 'Smart Parish: ' + code + ' was released at the parish office. The signed, dry-sealed paper is your official copy.' }
   }
   if (action === 'ready' && req.status === 'Ready' && req.generatedFile)
     return { kind: 'ready', text: 'Smart Parish: ' + code + ' document is prepared. Log in for payment status and official pickup instructions.' }

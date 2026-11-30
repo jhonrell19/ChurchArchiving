@@ -16,7 +16,6 @@ const guardedPaths = [
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
-  allowedDevOrigins: ['exporter-lily-shack.ngrok-free.dev'],
   experimental: { proxyClientMaxBodySize: '100mb' },
   async headers() {
     // Complements per-request Proxy headers: dynamic private documents may

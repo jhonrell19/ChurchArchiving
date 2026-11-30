@@ -1,40 +1,54 @@
 {
+  "baptismal": [
+    {
+      "key": "baptism",
+      "label": "Approximate baptism date",
+      "kind": "approxDate",
+      "required": true
+    },
+    {
+      "key": "relationship",
+      "label": "Relationship to the person or couple",
+      "kind": "choice",
+      "required": true,
+      "options": [
+        "Self",
+        "Parent",
+        "Legal guardian"
+      ]
+    }
+  ],
+  "confirmation": [
+    {
+      "key": "confirmation",
+      "label": "Approximate confirmation date",
+      "kind": "approxDate",
+      "required": true
+    },
+    {
+      "key": "relationship",
+      "label": "Relationship to the person or couple",
+      "kind": "choice",
+      "required": true,
+      "options": [
+        "Self",
+        "Parent",
+        "Legal guardian"
+      ]
+    }
+  ],
   "marriage": [
     {
       "key": "bride",
-      "label": "Bride’s maiden full name",
+      "label": "Spouse 2 full name",
       "kind": "name",
       "required": true
     },
     {
       "key": "marriageDate",
-      "label": "Exact marriage date",
-      "kind": "date",
+      "label": "Approximate marriage date",
+      "kind": "approxDate",
       "required": true
-    },
-    {
-      "key": "groomMother",
-      "label": "Groom’s mother’s maiden name",
-      "kind": "name",
-      "required": true
-    },
-    {
-      "key": "brideMother",
-      "label": "Bride’s mother’s maiden name",
-      "kind": "name",
-      "required": true
-    },
-    {
-      "key": "groomBirth",
-      "label": "Groom’s birthdate",
-      "kind": "date",
-      "required": false
-    },
-    {
-      "key": "brideBirth",
-      "label": "Bride’s birthdate",
-      "kind": "date",
-      "required": false
     },
     {
       "key": "relationship",
@@ -50,174 +64,32 @@
       ]
     },
     {
-      "key": "church",
-      "label": "Parish or church",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "book",
-      "label": "Book number",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "page",
-      "label": "Page number",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "line",
-      "label": "Line number",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "priest",
-      "label": "Officiating priest’s name",
+      "key": "groomFather",
+      "label": "Spouse 1 father's full name",
       "kind": "name",
-      "required": false
-    }
-  ],
-  "baptismal": [
-    {
-      "key": "birthDate",
-      "label": "Date of birth",
-      "kind": "date",
-      "required": true
+      "required": false,
+      "onlyWhenUnclear": true
     },
     {
-      "key": "baptism",
-      "label": "Approximate baptism date (if known)",
-      "kind": "date",
-      "required": false
-    },
-    {
-      "key": "birthPlace",
-      "label": "Place of birth",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "godparents",
-      "label": "Godparents’ names",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "relationship",
-      "label": "Relationship to the person or couple",
-      "kind": "choice",
-      "required": true,
-      "options": [
-        "Self",
-        "Parent",
-        "Legal guardian"
-      ]
-    },
-    {
-      "key": "church",
-      "label": "Parish or church",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "book",
-      "label": "Book number",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "page",
-      "label": "Page number",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "line",
-      "label": "Line number",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "priest",
-      "label": "Officiating priest’s name",
+      "key": "groomMother",
+      "label": "Spouse 1 mother's maiden name",
       "kind": "name",
-      "required": false
-    }
-  ],
-  "confirmation": [
-    {
-      "key": "birthDate",
-      "label": "Date of birth",
-      "kind": "date",
-      "required": true
+      "required": false,
+      "onlyWhenUnclear": true
     },
     {
-      "key": "confirmation",
-      "label": "Confirmation date",
-      "kind": "date",
-      "required": true
-    },
-    {
-      "key": "baptism",
-      "label": "Date of baptism",
-      "kind": "date",
-      "required": false
-    },
-    {
-      "key": "birthPlace",
-      "label": "Place of birth",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "sponsor",
-      "label": "Sponsor’s name",
+      "key": "brideFather",
+      "label": "Spouse 2 father's full name",
       "kind": "name",
-      "required": false
+      "required": false,
+      "onlyWhenUnclear": true
     },
     {
-      "key": "historicContact",
-      "label": "Historical address or contact on the confirmation record",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "relationship",
-      "label": "Relationship to the person or couple",
-      "kind": "choice",
-      "required": true,
-      "options": [
-        "Self",
-        "Parent",
-        "Legal guardian"
-      ]
-    },
-    {
-      "key": "church",
-      "label": "Parish or church",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "book",
-      "label": "Book number",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "page",
-      "label": "Page number",
-      "kind": "text",
-      "required": false
-    },
-    {
-      "key": "line",
-      "label": "Line number",
-      "kind": "text",
-      "required": false
+      "key": "brideMother",
+      "label": "Spouse 2 mother's maiden name",
+      "kind": "name",
+      "required": false,
+      "onlyWhenUnclear": true
     }
   ]
 }

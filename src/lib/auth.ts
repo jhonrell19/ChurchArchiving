@@ -19,11 +19,33 @@ export function getRoleHome(role: Role) {
   }
 }
 
-export function isUserProfileComplete(user: {
+export function hasRequiredName(user: {
   firstName: string | null
   surname: string | null
 }) {
   return Boolean(user.firstName?.trim() && user.surname?.trim())
+}
+
+/** A parishioner profile is complete once the name and the registration
+ * details (birth date, sex, civil status, address) are on file. */
+export async function isUserProfileComplete(user: {
+  id: number
+  role: Role
+  firstName: string | null
+  surname: string | null
+}) {
+  if (!hasRequiredName(user)) return false
+  if (user.role !== 'USER') return true
+  try {
+    const details = await prisma.memberProfile.findUnique({
+      where: { userId: user.id }, select: { userId: true },
+    })
+    return Boolean(details)
+  } catch (error) {
+    // Table not migrated yet: never lock existing parishioners out.
+    console.error('MEMBER PROFILE CHECK ERROR:', error instanceof Error ? error.message : 'unknown')
+    return true
+  }
 }
 
 export async function createSession(userId: number, staff = false) {

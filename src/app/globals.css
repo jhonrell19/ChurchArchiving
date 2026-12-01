@@ -313,7 +313,7 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
 .portal-workspace-shell .role-nav i {font-size:1.3rem;flex-shrink:0}
 .portal-workspace-shell .role-head {background:#fff;border-bottom:1px solid var(--portal-border)}
 .portal-workspace-shell .role-head h1 {font-size:1.1rem;font-weight:750;color:var(--portal-text)}
-.portal-workspace-shell .role-content {padding:clamp(1rem,2.25vw,2rem);min-width:0;width:100%;max-width:1550px}
+.portal-workspace-shell .role-content {padding:clamp(1rem,2.25vw,2rem);min-width:0;width:100%;max-width:1550px;margin-inline:auto}
 .portal-workspace-shell .role-card {border:1px solid var(--portal-border);background:#fff;border-radius:15px;padding:clamp(1rem,2vw,1.35rem);box-shadow:0 4px 18px rgb(24 44 55 / 3%)}
 .portal-workspace-shell .role-action {display:flex;gap:.8rem;align-items:center;justify-content:space-between;text-align:left;background:#fff;color:var(--portal-text);border:1px solid var(--portal-border);border-radius:13px;padding:1.1rem;min-height:78px;font-size:1.1rem;font-weight:750}
 .portal-workspace-shell .role-action:hover {border-color:var(--portal-accent);background:#fcf7f8}
@@ -348,6 +348,11 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
 .public-nav .nav-inner {max-width:none;padding-inline:clamp(1rem,2.2vw,2.5rem)}
 .home-nav {position:sticky}
 .portal-home #parish-access,.portal-home #parish-calendar {scroll-margin-top:6.5rem}
+/* Keep the short sign-in card beside the slideshow and notices while scrolling,
+   instead of leaving an empty column under it. Long forms (register) scroll normally. */
+@media(min-width:901px) and (min-height:720px) {
+ .portal-home-layout>.portal-auth-card.is-login {position:sticky;top:6.5rem}
+}
 
 /* Parish workspaces */
 .portal-workspace-shell .workspace-bar {position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:1rem;padding:.65rem clamp(1rem,2.25vw,2rem);min-height:4.5rem}

@@ -95,6 +95,7 @@ export default function ArchivesPage({initialTab='baptismal'}:{initialTab?:strin
   const [ocrText, setOcrText] = useState('')
   const [ocrSuggestions, setOcrSuggestions] = useState<Record<string, string>>({})
   const [ocrWarnings, setOcrWarnings] = useState<string[]>([])
+  const [aiNote, setAiNote] = useState('')
   const [ocrReviewed, setOcrReviewed] = useState(false)
   const ocrRequestCounter = useRef(0)
   const [templatePreviewUrl, setTemplatePreviewUrl] = useState<string | null>(null)
@@ -325,6 +326,10 @@ const previewOcr = async (selectedFile: File) => {
     setOcrText(data.text || '')
     setOcrSuggestions(data.suggestions || {})
     setOcrWarnings(Array.isArray(data.warnings) ? data.warnings : [])
+    const aiFilled = Array.isArray(data.aiFilled) ? data.aiFilled.filter((x: unknown) => typeof x === 'string') as string[] : []
+    setAiNote(data.aiUsed
+      ? (aiFilled.length ? 'AI-assisted (Google Gemini) filled: ' + aiFilled.join(', ') + '. Check these first.' : 'AI-assisted (Google Gemini) checked the text and found nothing extra to fill.')
+      : '')
     setOcrReviewed(false)
 
     // Never overwrite an existing staff-entered value.
@@ -620,7 +625,10 @@ const records = documents
                 <input type="checkbox" checked={ocrReviewed} onChange={e => setOcrReviewed(e.target.checked)} />
                 I have compared every completed Official Form Data field against the original scan and corrected any errors before saving. This is an archival draft, not an issued certificate.
               </label>
-              {ocrLoading && <p className="font-body text-[12px] text-blue-700 mt-2">Extracting text and matching official form fields…</p>}
+              {ocrLoading && <p className="font-body text-[12px] text-blue-700 mt-2">Reading the scan and matching official form fields (OCR + AI)…</p>}
+              {aiNote && !ocrLoading && <p role="status" className="mt-2 rounded-lg border border-violet-200 bg-violet-50 p-3 font-body text-[12px] text-violet-900">
+                <i className="ti ti-sparkles" aria-hidden="true"/> {aiNote}
+              </p>}
               {ocrWarnings.length > 0 && (
                 <div role="status" className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
                   {ocrWarnings.map((warning, index) => <p key={index} className="font-body text-[11px] text-amber-800">{warning}</p>)}

@@ -173,7 +173,7 @@ export default function AnnouncementsPage(){
     finally{setBusy(false)}
   }
 
-  return <div className="max-w-6xl space-y-6 text-slate-900">
+  return <div className="mx-auto max-w-7xl space-y-6 text-slate-900">
     <section className="role-banner">
       <p className="portal-eyebrow">Super Admin · Parish communications</p>
       <h2>Announcements and notices</h2>
@@ -253,6 +253,15 @@ export default function AnnouncementsPage(){
           <h3 className="role-subtitle">Notification delivery</h3>
           <p className="my-3 text-sm text-slate-600">Only parishioners who explicitly enabled announcement alerts may receive them. Delivery uses your existing Resend/Gmail and txtBee configuration.</p>
           <p className="text-lg font-bold">{pending===null?'Outbox not enabled':pending+' queued recipient(s)'}</p>
+          <ol className="mt-2 list-decimal pl-5 text-sm text-slate-700">
+            <li>Select a published announcement on the left.</li>
+            <li>Queue its alerts for parishioners who opted in.</li>
+            <li>Send them, 5 at a time.</li>
+          </ol>
+          {selectedNotice && <button type="button" className="portal-secondary-btn mt-3 w-full" onClick={()=>void queueAnnouncement(selectedNotice)}
+            disabled={busy||prettyStatus(selectedNotice)!=='Published'}>
+            Queue alerts for “{selectedNotice.title.slice(0,40)}”
+          </button>}
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className="portal-secondary-btn" onClick={()=>void refreshQueue()}>Refresh queue</button>
             <button type="button" className="portal-primary-btn" disabled={busy||!pending} onClick={()=>void dispatch()}>Send next 5 alerts</button>

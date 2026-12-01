@@ -4,6 +4,7 @@ import {
   getCurrentUser,
   isUserProfileComplete,
 } from '@/lib/auth'
+import { prisma } from '@/lib/prisma'
 
 export async function GET() {
   try {
@@ -19,6 +20,18 @@ export async function GET() {
           },
         }
       )
+    }
+
+    let details: Record<string, string> | null = null
+    if (user.role === 'USER') {
+      try {
+        const row = await prisma.memberProfile.findUnique({ where: { userId: user.id } })
+        if (row) details = {
+          birthDate: row.birthDate.toISOString().slice(0, 10), sex: row.sex,
+          civilStatus: row.civilStatus, addressLine: row.addressLine,
+          barangay: row.barangay, municipality: row.municipality, province: row.province,
+        }
+      } catch { details = null }
     }
 
     const fullName = [
@@ -43,10 +56,11 @@ export async function GET() {
           emailVerified: user.emailVerified,
           createdAt: user.createdAt,
           fullName: fullName || user.email,
+          details,
         },
         profileComplete:
           user.role === 'USER'
-            ? isUserProfileComplete(user)
+            ? (await isUserProfileComplete(user))
             : true,
       },
       {

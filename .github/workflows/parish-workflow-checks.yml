@@ -9,6 +9,9 @@ on:
       - 'src/app/admin/components/BatchArchive.tsx'
       - 'deploy/migrations/20261128_certificate_workflow.sql'
       - 'deploy/migrations/20261130_*.sql'
+      - 'deploy/migrations/20261202_*.sql'
+      - 'prisma/schema.prisma'
+      - 'src/**'
 permissions:
   contents: read
 jobs:
@@ -54,6 +57,20 @@ jobs:
           must_fail "UPDATE parish_private.certificate_release SET released_to_name='Someone Else'"
           must_fail "DELETE FROM parish_private.certificate_release"
           must_fail "INSERT INTO parish_private.certificate_release(request_id, released_to_name, released_to_relationship, id_checked, released_by) VALUES (2, 'Jose Halimbawa', 'Requester', false, 'x')"
+      - name: Apply member-profile migration twice and check its rules
+        run: |
+          sudo -u postgres createdb parish_profile_ci
+          q() { sudo -u postgres psql -v ON_ERROR_STOP=1 -q -At parish_profile_ci "$@"; }
+          must_fail() { if q -c "$1" 2>/dev/null; then echo "Expected the database to refuse: $1"; exit 1; fi; }
+          q -c 'CREATE ROLE anon; CREATE ROLE authenticated;' || true
+          q -c 'CREATE SCHEMA parish_auth; CREATE TABLE parish_auth."User"(id integer PRIMARY KEY);'
+          q -c 'INSERT INTO parish_auth."User"(id) VALUES (1), (2)'
+          for pass in 1 2; do q < deploy/migrations/20261202_member_profile.sql; done
+          q -c "INSERT INTO parish_auth.\"MemberProfile\"(\"userId\", \"birthDate\", sex, \"civilStatus\", \"addressLine\", barangay, municipality, province) VALUES (1, '1990-05-14', 'Female', 'Married', '12 Rizal St.', 'Poblacion', 'Maragondon', 'Cavite')"
+          must_fail "INSERT INTO parish_auth.\"MemberProfile\"(\"userId\", \"birthDate\", sex, \"civilStatus\", \"addressLine\", barangay, municipality, province) VALUES (2, '1990-05-14', 'Other', 'Married', '12 Rizal St.', 'Poblacion', 'Maragondon', 'Cavite')"
+          must_fail "INSERT INTO parish_auth.\"MemberProfile\"(\"userId\", \"birthDate\", sex, \"civilStatus\", \"addressLine\", barangay, municipality, province) VALUES (3, '1990-05-14', 'Male', 'Single', '12 Rizal St.', 'Poblacion', 'Maragondon', 'Cavite')"
+          q -c 'DELETE FROM parish_auth."User" WHERE id=1'
+          test "$(q -c 'SELECT count(*) FROM parish_auth."MemberProfile"')" = 0
           test "$(q -c 'SELECT count(*) FROM parish_private.certificate_release')" = 1
       - run: npm ci
       - run: npx prisma generate

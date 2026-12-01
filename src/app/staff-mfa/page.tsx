@@ -7,7 +7,7 @@ import StaffMfaForm from './StaffMfaForm'
 export default async function StaffMfaPage() {
   const user = await getCurrentUser()
   if (user) {
-    if (user.role === 'USER' && !isUserProfileComplete(user)) {
+    if (user.role === 'USER' && !(await isUserProfileComplete(user))) {
       redirect('/complete-profile')
     }
     redirect(getRoleHome(user.role))

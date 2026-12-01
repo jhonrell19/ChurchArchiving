@@ -13,7 +13,7 @@ export default async function DashboardLayout({
 }) {
   const user = await requireRole('USER')
 
-  if (!isUserProfileComplete(user)) {
+  if (!(await isUserProfileComplete(user))) {
     redirect('/complete-profile')
   }
 

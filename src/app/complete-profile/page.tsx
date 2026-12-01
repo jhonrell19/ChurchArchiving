@@ -9,6 +9,8 @@ import type { ReactNode } from 'react'
 import { parsePhoneNumberFromString } from 'libphonenumber-js/max'
 import InternationalPhoneField from '@/components/auth/InternationalPhoneField'
 import { sanitizePersonName } from '@/lib/fieldInput'
+import MemberDetailsFields from '@/components/auth/MemberDetailsFields'
+import { EMPTY_MEMBER_DETAILS, firstDetailError, validateMemberDetails, type MemberDetails } from '@/lib/memberDetails'
 
 export default function CompleteProfilePage() {
   const router = useRouter()
@@ -16,6 +18,9 @@ export default function CompleteProfilePage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [email, setEmail] = useState('')
+  const [details, setDetails] = useState<MemberDetails>(EMPTY_MEMBER_DETAILS)
+  const [detailErrors, setDetailErrors] = useState<Partial<Record<keyof MemberDetails, string>>>({})
+  const [error, setError] = useState('')
 
   const [form, setForm] = useState({
     firstName: '',
@@ -47,6 +52,7 @@ export default function CompleteProfilePage() {
         }
 
         setEmail(user.email || '')
+        if (user.details) setDetails({ ...EMPTY_MEMBER_DETAILS, ...user.details })
         setForm({
           firstName: user.firstName || '',
           middleName: user.middleName || '',
@@ -79,6 +85,14 @@ export default function CompleteProfilePage() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
+    const checked = validateMemberDetails(details)
+    if (!checked.ok) {
+      setDetailErrors(checked.errors)
+      setError(firstDetailError(checked.errors))
+      return
+    }
+    setDetailErrors({})
+    setError('')
     setSaving(true)
 
     try {
@@ -89,17 +103,15 @@ export default function CompleteProfilePage() {
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(form),
+          body: JSON.stringify({ ...form, ...details }),
         }
       )
 
       const data = await response.json().catch(() => ({}))
 
       if (!response.ok) {
-        alert(
-          data.message ||
-            'Unable to complete your profile.'
-        )
+        if (data.fieldErrors && typeof data.fieldErrors === 'object') setDetailErrors(data.fieldErrors)
+        setError(data.message || 'Unable to complete your profile.')
         return
       }
 
@@ -107,9 +119,7 @@ export default function CompleteProfilePage() {
       router.refresh()
     } catch (error) {
       console.error('SAVE PROFILE ERROR:', error)
-      alert(
-        'Unable to complete your profile right now.'
-      )
+      setError('Unable to complete your profile right now.')
     } finally {
       setSaving(false)
     }
@@ -141,9 +151,11 @@ export default function CompleteProfilePage() {
           </h1>
 
           <p className="text-slate-600 text-sm mt-2">
-            Your Google email is verified. Confirm your name to continue. Your phone number is optional.
+            Your email is verified. Confirm your name and add your personal details and address to continue. Your phone number is optional.
           </p>
         </div>
+
+        {error && <p role="alert" className="mb-5 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{error}</p>}
 
         <form
           onSubmit={submit}
@@ -180,6 +192,11 @@ export default function CompleteProfilePage() {
               className={inputClass}
             />
           </Field>
+
+          <div className="md:col-span-2 grid gap-5 [&_label]:grid [&_label]:gap-2 [&_label]:text-sm [&_label]:font-semibold [&_label]:text-navy-mid">
+            <MemberDetailsFields value={details} onChange={setDetails} errors={detailErrors}
+              inputClass={inputClass} idPrefix="complete-profile" gridClass="grid grid-cols-1 gap-5 md:grid-cols-2"/>
+          </div>
 
           <div className="md:col-span-2">
             <InternationalPhoneField country={form.phoneCountry} phoneNumber={form.phoneNumber}

@@ -57,6 +57,7 @@ jobs:
           must_fail "UPDATE parish_private.certificate_release SET released_to_name='Someone Else'"
           must_fail "DELETE FROM parish_private.certificate_release"
           must_fail "INSERT INTO parish_private.certificate_release(request_id, released_to_name, released_to_relationship, id_checked, released_by) VALUES (2, 'Jose Halimbawa', 'Requester', false, 'x')"
+          test "$(q -c 'SELECT count(*) FROM parish_private.certificate_release')" = 1
       - name: Apply member-profile migration twice and check its rules
         run: |
           sudo -u postgres createdb parish_profile_ci
@@ -71,7 +72,6 @@ jobs:
           must_fail "INSERT INTO parish_auth.\"MemberProfile\"(\"userId\", \"birthDate\", sex, \"civilStatus\", \"addressLine\", barangay, municipality, province) VALUES (3, '1990-05-14', 'Male', 'Single', '12 Rizal St.', 'Poblacion', 'Maragondon', 'Cavite')"
           q -c 'DELETE FROM parish_auth."User" WHERE id=1'
           test "$(q -c 'SELECT count(*) FROM parish_auth."MemberProfile"')" = 0
-          test "$(q -c 'SELECT count(*) FROM parish_private.certificate_release')" = 1
       - run: npm ci
       - run: npx prisma generate
       - run: node tests/test_independent_sessions.cjs

@@ -151,7 +151,7 @@ export default function CompleteProfilePage() {
           </h1>
 
           <p className="text-slate-600 text-sm mt-2">
-            Your email is verified. Confirm your name and add your personal details and address to continue. Your phone number is optional.
+            Your email is verified. Confirm your name and add your birth date and sex to continue. Your phone number is optional.
           </p>
         </div>
 

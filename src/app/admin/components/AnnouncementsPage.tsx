@@ -173,13 +173,13 @@ export default function AnnouncementsPage(){
     finally{setBusy(false)}
   }
 
-  return <div className="mx-auto max-w-7xl space-y-6 text-slate-900">
-    <section className="role-banner">
+  return <div className="mx-auto w-full max-w-5xl space-y-6 text-slate-900">
+    <section className="role-banner text-center [&>p:last-child]:mx-auto">
       <p className="portal-eyebrow">Super Admin · Parish communications</p>
       <h2>Announcements and notices</h2>
       <p>Schedule events, add up to four pictures and one MP4 clip, and choose whether to notify consenting parishioners. Expired announcements disappear from public pages automatically.</p>
     </section>
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(290px,365px)]">
+    <div className="grid gap-5">
       <section className="role-card">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <h3 className="role-subtitle">{selected?'Edit announcement':'New announcement'}</h3>
@@ -248,13 +248,13 @@ export default function AnnouncementsPage(){
           </button>
         </section>}
       </section>
-      <aside className="space-y-4">
+      <aside className="grid items-start gap-5 md:grid-cols-2">
         <section className="role-card">
           <h3 className="role-subtitle">Notification delivery</h3>
           <p className="my-3 text-sm text-slate-600">Only parishioners who explicitly enabled announcement alerts may receive them. Delivery uses your existing Resend/Gmail and txtBee configuration.</p>
           <p className="text-lg font-bold">{pending===null?'Outbox not enabled':pending+' queued recipient(s)'}</p>
           <ol className="mt-2 list-decimal pl-5 text-sm text-slate-700">
-            <li>Select a published announcement on the left.</li>
+            <li>Open a published announcement from the list below (Edit and manage files).</li>
             <li>Queue its alerts for parishioners who opted in.</li>
             <li>Send them, 5 at a time.</li>
           </ol>
@@ -273,7 +273,7 @@ export default function AnnouncementsPage(){
           <p className="my-3 text-sm text-slate-600">Notices are hidden automatically when their publication period ends. Scheduled cleanup removes stored pictures, clips, and expired rows. You can run cleanup manually.</p>
           <button type="button" className="portal-secondary-btn" disabled={busy} onClick={()=>void cleanup()}>Clean up expired notices</button>
         </section>
-        {note&&<p role="status" className="role-card text-sm">{note}</p>}
+        {note&&<p role="status" className="role-card text-sm md:col-span-2">{note}</p>}
       </aside>
     </div>
     <section className="role-card">
@@ -282,8 +282,8 @@ export default function AnnouncementsPage(){
         <button type="button" className="portal-secondary-btn" onClick={()=>void load()}>Refresh</button>
       </div>
       {loading?<p>Loading announcements…</p>:notices.length===0?<p>No announcements yet.</p>:
-        <div className="grid gap-3 md:grid-cols-2">
-          {notices.map(n=><article key={n.id} className="rounded-xl border border-slate-200 p-4">
+        <div className="flex flex-wrap justify-center gap-3">
+          {notices.map(n=><article key={n.id} className="w-full rounded-xl border border-slate-200 p-4 md:w-[calc(50%-0.375rem)]">
             <div className="flex flex-wrap justify-between gap-2">
               <h4 className="text-lg font-bold">{n.title}</h4>
               <span className="text-sm font-semibold text-navy-mid">{prettyStatus(n)}</span>

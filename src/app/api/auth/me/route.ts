@@ -28,8 +28,6 @@ export async function GET() {
         const row = await prisma.memberProfile.findUnique({ where: { userId: user.id } })
         if (row) details = {
           birthDate: row.birthDate.toISOString().slice(0, 10), sex: row.sex,
-          civilStatus: row.civilStatus, addressLine: row.addressLine,
-          barangay: row.barangay, municipality: row.municipality, province: row.province,
         }
       } catch { details = null }
     }

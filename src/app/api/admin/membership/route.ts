@@ -29,15 +29,13 @@ export async function GET(req: NextRequest) {
   const enabled = evidenceEnabled()
   const evidence = enabled && listed.length ? await prisma.$queryRaw<{user_id:number,record_hint:string}[]>`
     SELECT user_id,record_hint FROM parish_auth.membership_evidence WHERE user_id = ANY(${listed.map(u => u.id)}::integer[])` : []
-  let profiles: { userId: number; birthDate: Date; sex: string; civilStatus: string;
-    addressLine: string; barangay: string; municipality: string; province: string }[] = []
+  let profiles: { userId: number; birthDate: Date; sex: string }[] = []
   try {
     profiles = listed.length ? await prisma.memberProfile.findMany({ where: { userId: { in: listed.map(u => u.id) } } }) : []
   } catch { profiles = [] }
   const detailsFor = (id: number) => {
     const p = profiles.find(row => row.userId === id)
-    return p ? { birthDate: p.birthDate.toISOString().slice(0, 10), sex: p.sex, civilStatus: p.civilStatus,
-      address: [p.addressLine, 'Brgy. ' + p.barangay, p.municipality, p.province].join(', ') } : null
+    return p ? { birthDate: p.birthDate.toISOString().slice(0, 10), sex: p.sex } : null
   }
   return NextResponse.json({ hasNext: users.length>20, evidenceEnabled:enabled,
     users: listed.map(u => ({...u, details: detailsFor(u.id),

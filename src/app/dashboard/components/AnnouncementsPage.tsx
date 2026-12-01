@@ -27,8 +27,8 @@ export default function AnnouncementsPage({services}:{services:Service[]}){
     finally{setLoading(false)}
   },[])
   useEffect(()=>{void load()},[load])
-  return <div className="mx-auto max-w-7xl space-y-6 text-slate-900">
-    <div className="role-banner">
+  return <div className="mx-auto w-full max-w-5xl space-y-6 text-slate-900">
+    <div className="role-banner text-center [&>p:last-child]:mx-auto">
       <p className="portal-eyebrow">Parish community</p>
       <h2>Homily schedules and announcements</h2>
       <p>View upcoming services and official notices from the parish. Expired notices are removed automatically.</p>
@@ -40,11 +40,11 @@ export default function AnnouncementsPage({services}:{services:Service[]}){
       <p role="alert">The parish notices could not be loaded right now.</p>
       <button className="portal-secondary-btn mt-3" onClick={()=>void load()}>Try again</button>
     </section>:loading?<p role="status">Loading parish announcements…</p>
-      :active.length===0?<section className="role-card"><h3 className="text-xl font-bold">No public notices at the moment</h3><p className="mt-2 text-slate-600">The parish office will publish new announcements here.</p></section>
+      :active.length===0?<section className="role-card text-center"><h3 className="text-xl font-bold">No public notices at the moment</h3><p className="mt-2 text-slate-600">The parish office will publish new announcements here.</p></section>
       :<section aria-labelledby="notices-heading">
-        <h3 id="notices-heading" className="role-subtitle mb-3">Current parish notices</h3>
-        <div className="grid gap-4 md:grid-cols-2">
-          {active.map(n=><article key={n.id} className="role-card space-y-3">
+        <h3 id="notices-heading" className="role-subtitle mb-3 text-center">Current parish notices</h3>
+        <div className="flex flex-wrap justify-center gap-4">
+          {active.map(n=><article key={n.id} className="role-card space-y-3 w-full md:w-[calc(50%-0.5rem)]">
             <div><p className="portal-eyebrow">{n.category||'General'}</p>
               <h4 className="text-xl font-bold">{n.title}</h4></div>
             {n.media.length>0&&<div className="grid gap-2">

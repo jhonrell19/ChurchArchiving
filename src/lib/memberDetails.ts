@@ -1,32 +1,18 @@
 /** Extra parishioner details asked at registration (evaluator revision: "need more details").
+ * Birth date and sex only; address and civil status were removed at the panel's request.
  * Pure functions only, so the same rules run in the browser and on the server.
  */
 
 export const SEX_OPTIONS = ['Male', 'Female'] as const
-export const CIVIL_STATUS_OPTIONS = ['Single', 'Married', 'Widowed', 'Separated', 'Annulled'] as const
 export const MIN_ACCOUNT_AGE = 13
 export const MAX_AGE = 120
 
 export type MemberDetails = {
   birthDate: string
   sex: string
-  civilStatus: string
-  addressLine: string
-  barangay: string
-  municipality: string
-  province: string
 }
 
-export const EMPTY_MEMBER_DETAILS: MemberDetails = {
-  birthDate: '', sex: '', civilStatus: '', addressLine: '',
-  barangay: '', municipality: 'Maragondon', province: 'Cavite',
-}
-
-// Letters (any language), digits, spaces and common address punctuation.
-const ADDRESS_RE = /^[\p{L}\p{M}\d .,'’#/()\-]+$/u
-
-export const sanitizeAddress = (value: string): string =>
-  value.replace(/[^\p{L}\p{M}\d .,'’#/()\-]/gu, '')
+export const EMPTY_MEMBER_DETAILS: MemberDetails = { birthDate: '', sex: '' }
 
 const clean = (value: unknown): string =>
   typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : ''
@@ -65,11 +51,6 @@ export function validateMemberDetails(input: unknown, now = new Date()):
   const value: MemberDetails = {
     birthDate: clean(raw.birthDate),
     sex: clean(raw.sex),
-    civilStatus: clean(raw.civilStatus),
-    addressLine: clean(raw.addressLine),
-    barangay: clean(raw.barangay),
-    municipality: clean(raw.municipality),
-    province: clean(raw.province),
   }
   const errors: Partial<Record<keyof MemberDetails, string>> = {}
   const today = manilaToday(now)
@@ -89,18 +70,6 @@ export function validateMemberDetails(input: unknown, now = new Date()):
     }
   }
   if (!(SEX_OPTIONS as readonly string[]).includes(value.sex)) errors.sex = 'Choose Male or Female.'
-  if (!(CIVIL_STATUS_OPTIONS as readonly string[]).includes(value.civilStatus)) errors.civilStatus = 'Choose your civil status.'
-
-  const place = (key: 'addressLine' | 'barangay' | 'municipality' | 'province', label: string, min: number, max: number) => {
-    const text = value[key]
-    if (!text) errors[key] = `Enter your ${label}.`
-    else if (text.length < min || text.length > max) errors[key] = `${label[0].toUpperCase() + label.slice(1)} must be ${min}–${max} characters.`
-    else if (!ADDRESS_RE.test(text) || !/\p{L}|\d/u.test(text)) errors[key] = `${label[0].toUpperCase() + label.slice(1)} has characters that are not allowed.`
-  }
-  place('addressLine', 'house number and street', 3, 120)
-  place('barangay', 'barangay', 2, 80)
-  place('municipality', 'municipality or city', 2, 80)
-  place('province', 'province', 2, 80)
 
   return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value }
 }

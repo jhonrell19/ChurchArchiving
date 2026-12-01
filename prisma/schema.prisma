@@ -63,16 +63,12 @@ model User {
 }
 
 // Extra parishioner details collected at registration. Kept in its own table so
-// ordinary User queries never depend on it (deploy/migrations/20261202_member_profile.sql).
+// ordinary User queries never depend on it (deploy/migrations/20261202_member_profile.sql,
+// trimmed to birth date and sex by 20261202_member_profile_trim.sql).
 model MemberProfile {
   userId       Int      @id
   birthDate    DateTime @db.Date
   sex          String
-  civilStatus  String
-  addressLine  String
-  barangay     String
-  municipality String
-  province     String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @default(now()) @updatedAt
 

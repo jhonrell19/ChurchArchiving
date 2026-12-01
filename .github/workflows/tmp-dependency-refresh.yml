@@ -24,8 +24,10 @@ jobs:
           SHARP=$(npm view sharp@0.35 version | tail -1 | awk '{print $NF}' | tr -d "'")
           echo "next=$NEXT react=$REACT sharp=$SHARP" | tee versions.txt
           npm install --no-audit --no-fund "next@^$NEXT" "eslint-config-next@$NEXT" "react@$REACT" "react-dom@$REACT" "sharp@$SHARP"
-          npm audit --omit=dev --audit-level=high > audit.txt || true
-          cat audit.txt | tail -30
+          echo "=== BEFORE audit fix ==="; npm audit --omit=dev || true
+          npm audit fix --no-fund || true
+          echo "=== AFTER audit fix ==="; npm audit --omit=dev > audit.txt || true
+          cat audit.txt
       - run: npx prisma generate
       - run: npx tsc --noEmit
       - run: npm run build
@@ -35,5 +37,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add package.json package-lock.json
-          git commit -m "Upgrade Next.js, React and sharp to patched versions ($(cat versions.txt))" || echo "nothing to commit"
+          git commit -m "Upgrade Next.js, React and sharp to patched versions; npm audit fix ($(cat versions.txt))" || echo "nothing to commit"
           git push

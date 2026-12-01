@@ -1,6 +1,7 @@
 import { supervisorProvisioned } from '@/lib/staffProvisioning'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { authEmailAllowed } from '@/lib/authEmailLimit'
 import { createEmailVerificationToken } from '@/lib/accountTokens'
 import { appBaseUrl, sendTransactionalEmail, isTransactionalEmailConfigured } from '@/lib/email'
 import { normalizeEmail } from '@/lib/validation'
@@ -25,6 +26,9 @@ export async function POST(req: Request) {
     })
     if (previous && Date.now() - previous.createdAt.getTime() < 60_000) {
       return NextResponse.json({ message: 'Please wait one minute between verification email requests.' }, { status: 429, headers: { 'Retry-After': '60' } })
+    }
+    if (!authEmailAllowed(user.email)) {
+      return NextResponse.json({ message: 'Too many verification emails were requested. Please try again later.' }, { status: 429, headers: { 'Retry-After': '3600' } })
     }
     const token = await createEmailVerificationToken(user.id)
     const verifyUrl = `${appBaseUrl(req.url)}/verify-email?token=${encodeURIComponent(token)}`

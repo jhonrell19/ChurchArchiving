@@ -271,6 +271,8 @@ def serialize_request(r, metadata=None):
             identity = {k: v for k, v in identity.items() if k not in {
                 "lookupOutcome", "lookupConfidence", "suggestedDocumentId", "suggestionDecision"}}
 
+    is_parishioner = getattr(g, "user_role", None) == "USER"
+
     return {
 
         "identity": identity,
@@ -407,13 +409,14 @@ def serialize_request(r, metadata=None):
 
         "draftFile":
 
-            r.draft_file,
+            None if is_parishioner else r.draft_file,
 
 
 
         "generatedFile":
 
-            r.generated_file,
+            # Parishioners only need to know a copy is prepared, never its storage path.
+            ("prepared" if r.generated_file else None) if is_parishioner else r.generated_file,
 
 
 
@@ -697,20 +700,10 @@ def can_access_filepath(filepath):
         if mass_file_match:
             return True
 
-        # Final certificate downloads remain private to the request owner and
-        # are available only after payment and release.
-        owned_request = (
-            CertificateRequest.query
-            .filter(
-                CertificateRequest.requester_user_id == user_id,
-                request_path_matches,
-                CertificateRequest.status == "Released",
-                CertificateRequest.payment_status == "Paid",
-            )
-            .first()
-        )
-
-        return owned_request is not None and not _payment_is_test_only(owned_request)
+        # Official certificates are released on signed, dry-sealed paper only.
+        # Parishioners see the watermarked /preview; a direct /files/ or
+        # /download/ path to the certificate file is never allowed for them.
+        return False
 
     return False
 

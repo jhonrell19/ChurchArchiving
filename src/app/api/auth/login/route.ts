@@ -1,6 +1,7 @@
 import { supervisorProvisioned } from '@/lib/staffProvisioning'
 import { evidenceEnabled, pendingEvidenceResponse } from '@/lib/membershipEvidence'
 import bcrypt from 'bcryptjs'
+import { randomBytes } from 'node:crypto'
 import { NextResponse } from 'next/server'
 
 import {
@@ -14,6 +15,11 @@ import { prisma } from '@/lib/prisma'
 import { MFA_PENDING_COOKIE, MFA_PENDING_MAX_AGE, issueStaffMfaChallenge, mfaKeyConfigured } from '@/lib/staffMfa'
 import { normalizeEmail } from '@/lib/validation'
 import { loginAllowed, loginFailed, loginSucceeded } from '@/lib/loginThrottle'
+
+// bcrypt hash of a random throwaway string (cost 12, same as real accounts),
+// made once per server start.
+let dummyHash: Promise<string> | null = null
+const getDummyHash = () => (dummyHash ??= bcrypt.hash(randomBytes(16).toString('hex'), 12))
 
 export async function POST(req: Request) {
   try {
@@ -38,10 +44,10 @@ export async function POST(req: Request) {
       where: { email },
     })
 
-    if (
-      !user ||
-      !(await bcrypt.compare(password, user.password))
-    ) {
+    // Compare against a fixed dummy hash when the email is unknown, so the
+    // response time does not reveal which emails have accounts.
+    const passwordMatches = await bcrypt.compare(password, user?.password || await getDummyHash())
+    if (!user || !passwordMatches) {
       loginFailed(email)
       return NextResponse.json(
         { message: 'Invalid email or password.' },

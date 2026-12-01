@@ -1,6 +1,7 @@
 import { supervisorProvisioned } from '@/lib/staffProvisioning'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
+import { authEmailAllowed } from '@/lib/authEmailLimit'
 import { createPasswordResetToken } from '@/lib/accountTokens'
 import { appBaseUrl, sendTransactionalEmail, isTransactionalEmailConfigured } from '@/lib/email'
 import { normalizeEmail } from '@/lib/validation'
@@ -23,6 +24,10 @@ export async function POST(req: Request) {
       where: { userId: user.id }, orderBy: { createdAt: 'desc' },
     })
     if (previous && Date.now() - previous.createdAt.getTime() < 60_000) {
+      return NextResponse.json({ message: 'If that account exists, please check your email.' })
+    }
+    if (!authEmailAllowed(user.email)) {
+      // Same reply as success: never reveal whether the account exists.
       return NextResponse.json({ message: 'If that account exists, please check your email.' })
     }
     const token = await createPasswordResetToken(user.id)

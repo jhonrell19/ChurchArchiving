@@ -10,6 +10,7 @@ import {
   isTransactionalEmailConfigured,
 } from '@/lib/email'
 import { prisma } from '@/lib/prisma'
+import { authEmailAllowed } from '@/lib/authEmailLimit'
 import {
   EMAIL_RE,
   NAME_RE,
@@ -131,6 +132,13 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { message: 'Email is already registered.' },
         { status: 409 }
+      )
+    }
+
+    if (!authEmailAllowed(email)) {
+      return NextResponse.json(
+        { message: 'Too many verification emails were requested. Please try again later.' },
+        { status: 429, headers: { 'Retry-After': '3600' } }
       )
     }
 

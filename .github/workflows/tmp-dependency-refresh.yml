@@ -1,0 +1,40 @@
+# TEMPORARY (security test, Dec 2026): regenerate package-lock.json with patched
+# Next.js / React / sharp versions, then type-check and build. Removed after use.
+name: Temporary dependency refresh
+on:
+  push:
+    branches: [dev/security-hardening]
+permissions:
+  contents: read
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ARCHIVE_POSTGRES_URL: postgresql://fictional:fictional@127.0.0.1:6543/parish_ci_fake?sslmode=verify-full
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Upgrade to patched versions
+        run: |
+          NEXT=$(npm view next@16 version | tail -1 | awk '{print $NF}' | tr -d "'")
+          REACT=$(npm view react@19.2 version | tail -1 | awk '{print $NF}' | tr -d "'")
+          SHARP=$(npm view sharp@0.35 version | tail -1 | awk '{print $NF}' | tr -d "'")
+          echo "next=$NEXT react=$REACT sharp=$SHARP" | tee versions.txt
+          npm install --no-audit --no-fund "next@^$NEXT" "eslint-config-next@$NEXT" "react@$REACT" "react-dom@$REACT" "sharp@$SHARP"
+          npm audit --omit=dev --audit-level=high > audit.txt || true
+          cat audit.txt | tail -30
+      - run: npx prisma generate
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: refreshed-lockfile
+          path: |
+            package.json
+            package-lock.json
+            versions.txt
+            audit.txt

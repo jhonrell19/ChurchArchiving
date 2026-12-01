@@ -136,3 +136,39 @@ class CertificateOwnershipTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ParishionerDirectFileTests(unittest.TestCase):
+    """Security test (Dec 2026): the paper-only rule must hold for /files/ and /download/ too."""
+
+    def _scope(self, role):
+        from unittest.mock import MagicMock
+        released = SimpleNamespace(id=42, requester_user_id=7, status="Released",
+                                   payment_status="Paid", payment_method="CASH",
+                                   generated_file="uploads/releases/request_42/fictional.pdf")
+        cert = MagicMock()
+        cert.query.filter.return_value.first.return_value = released  # owned, paid, released
+        mass = MagicMock()
+        mass.query.filter.return_value.first.return_value = None
+        doc = MagicMock()
+        doc.query.filter.return_value.first.return_value = None
+        return {
+            "g": SimpleNamespace(user_role=role), "normalize_path": lambda p: p,
+            "func": MagicMock(), "Document": doc, "CertificateRequest": cert, "MassRecord": mass,
+            "current_user_id": lambda: 7, "_payment_is_test_only": lambda r: False,
+            "MAIN_ADMIN_TYPES": ["baptismal", "confirmation", "marriage"],
+            "BURIAL_ADMIN_TYPES": ["burial", "land_agreement", "ownership"],
+        }
+
+    def test_owner_cannot_fetch_released_certificate_file_directly(self):
+        check = load_function("can_access_filepath", self._scope("USER"))
+        self.assertFalse(check("uploads/releases/request_42/fictional.pdf"))
+
+    def test_staff_still_can(self):
+        check = load_function("can_access_filepath", self._scope("STAFF"))
+        self.assertTrue(check("uploads/releases/request_42/fictional.pdf"))
+
+    def test_storage_path_is_hidden_from_parishioner(self):
+        source = SERVER.read_text(encoding="utf-8")
+        self.assertIn('("prepared" if r.generated_file else None) if is_parishioner else r.generated_file', source)
+        self.assertIn('None if is_parishioner else r.draft_file', source)

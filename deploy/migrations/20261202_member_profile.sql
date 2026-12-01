@@ -28,7 +28,7 @@ DO $$ BEGIN
     AND char_length(municipality) BETWEEN 2 AND 80
     AND char_length(province) BETWEEN 2 AND 80
   );
-EXCEPTION WHEN duplicate_object THEN NULL;
+EXCEPTION WHEN duplicate_object OR undefined_column THEN NULL;
 END $$;
 -- Same protection as the other private tables: no access through the public API roles.
 ALTER TABLE parish_auth."MemberProfile" ENABLE ROW LEVEL SECURITY;

@@ -66,10 +66,14 @@ jobs:
           q -c 'CREATE ROLE anon; CREATE ROLE authenticated;' || true
           q -c 'CREATE SCHEMA parish_auth; CREATE TABLE parish_auth."User"(id integer PRIMARY KEY);'
           q -c 'INSERT INTO parish_auth."User"(id) VALUES (1), (2)'
-          for pass in 1 2; do q < deploy/migrations/20261202_member_profile.sql; done
-          q -c "INSERT INTO parish_auth.\"MemberProfile\"(\"userId\", \"birthDate\", sex, \"civilStatus\", \"addressLine\", barangay, municipality, province) VALUES (1, '1990-05-14', 'Female', 'Married', '12 Rizal St.', 'Poblacion', 'Maragondon', 'Cavite')"
-          must_fail "INSERT INTO parish_auth.\"MemberProfile\"(\"userId\", \"birthDate\", sex, \"civilStatus\", \"addressLine\", barangay, municipality, province) VALUES (2, '1990-05-14', 'Other', 'Married', '12 Rizal St.', 'Poblacion', 'Maragondon', 'Cavite')"
-          must_fail "INSERT INTO parish_auth.\"MemberProfile\"(\"userId\", \"birthDate\", sex, \"civilStatus\", \"addressLine\", barangay, municipality, province) VALUES (3, '1990-05-14', 'Male', 'Single', '12 Rizal St.', 'Poblacion', 'Maragondon', 'Cavite')"
+          for pass in 1 2; do
+            q < deploy/migrations/20261202_member_profile.sql
+            q < deploy/migrations/20261202_member_profile_trim.sql
+          done
+          test "$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_name='MemberProfile'")" = 5
+          q -c "INSERT INTO parish_auth.\"MemberProfile\"(\"userId\", \"birthDate\", sex) VALUES (1, '1990-05-14', 'Female')"
+          must_fail "INSERT INTO parish_auth.\"MemberProfile\"(\"userId\", \"birthDate\", sex) VALUES (2, '1990-05-14', 'Other')"
+          must_fail "INSERT INTO parish_auth.\"MemberProfile\"(\"userId\", \"birthDate\", sex) VALUES (3, '1990-05-14', 'Male')"
           q -c 'DELETE FROM parish_auth."User" WHERE id=1'
           test "$(q -c 'SELECT count(*) FROM parish_auth."MemberProfile"')" = 0
       - run: npm ci

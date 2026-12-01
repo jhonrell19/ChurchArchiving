@@ -92,7 +92,7 @@ export async function POST(req: Request) {
     loginSucceeded(email)
     const needsProfileCompletion =
       user.role === 'USER' &&
-      !isUserProfileComplete(user)
+      !(await isUserProfileComplete(user))
 
     const { token } = await createSession(user.id, user.role !== 'USER')
 

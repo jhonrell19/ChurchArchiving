@@ -8,6 +8,7 @@ import {
   cleanName,
   validateInternationalPhone,
 } from '@/lib/validation'
+import { firstDetailError, validateMemberDetails } from '@/lib/memberDetails'
 
 export async function PATCH(request: Request) {
   try {
@@ -52,6 +53,14 @@ export async function PATCH(request: Request) {
       )
     }
 
+    const details = validateMemberDetails(body)
+    if (!details.ok) {
+      return NextResponse.json(
+        { message: firstDetailError(details.errors), fieldErrors: details.errors },
+        { status: 400 }
+      )
+    }
+
     if (rawPhone && !phoneNumber) {
       return NextResponse.json(
         {
@@ -69,6 +78,10 @@ export async function PATCH(request: Request) {
       }
     }
 
+    const profileData = {
+      ...details.value,
+      birthDate: new Date(details.value.birthDate + 'T00:00:00Z'),
+    }
     const user = await prisma.user.update({
       where: { id: currentUser.id },
       data: {
@@ -76,6 +89,9 @@ export async function PATCH(request: Request) {
         middleName: middleName || null,
         surname,
         phoneNumber: phoneNumber ?? currentUser.phoneNumber,
+        memberProfile: {
+          upsert: { create: profileData, update: profileData },
+        },
       },
     })
 

@@ -27,7 +27,7 @@ export default function AnnouncementsPage({services}:{services:Service[]}){
     finally{setLoading(false)}
   },[])
   useEffect(()=>{void load()},[load])
-  return <div className="max-w-6xl space-y-6 text-slate-900">
+  return <div className="mx-auto max-w-7xl space-y-6 text-slate-900">
     <div className="role-banner">
       <p className="portal-eyebrow">Parish community</p>
       <h2>Homily schedules and announcements</h2>

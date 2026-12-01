@@ -18,6 +18,7 @@ import {
   validateInternationalPhone,
   validatePassword,
 } from '@/lib/validation'
+import { firstDetailError, validateMemberDetails } from '@/lib/memberDetails'
 
 export async function POST(req: Request) {
   try {
@@ -66,6 +67,14 @@ export async function POST(req: Request) {
     ) {
       return NextResponse.json(
         { message: 'Please enter valid name fields.' },
+        { status: 400 }
+      )
+    }
+
+    const details = validateMemberDetails(body)
+    if (!details.ok) {
+      return NextResponse.json(
+        { message: firstDetailError(details.errors), fieldErrors: details.errors },
         { status: 400 }
       )
     }
@@ -138,6 +147,12 @@ export async function POST(req: Request) {
         role: 'USER',
         membershipStatus: 'pending',
         emailVerified: false,
+        memberProfile: {
+          create: {
+            ...details.value,
+            birthDate: new Date(details.value.birthDate + 'T00:00:00Z'),
+          },
+        },
       }, body?.policyVersion)
 
     const emailToken = await createEmailVerificationToken(user.id)

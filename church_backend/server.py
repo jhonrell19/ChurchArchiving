@@ -44,6 +44,7 @@ from certificate_preview import render_preview_png, PreviewUnavailable
 from walk_in import validate_walk_in, valid_person_name, approximate_date
 from archive_matching import find_record
 from ocr_fields import parse_official_form_fields
+from ai_extract import ai_assist, ai_enabled
 import private_uploads
 from tesseract_runtime import find_tesseract_executable
 
@@ -1723,12 +1724,16 @@ def api_archive_ocr_preview():
         file.save(temp_path)
         text_value = extract_text_from_path(temp_path)
         parsed = parse_official_form_fields(text_value, category)
+        # AI fills fields the label-based reader missed; Staff still review everything.
+        parsed = ai_assist(text_value, parsed, category, log=app.logger.warning)
         return {
             "text": text_value[:30000],
             "suggestions": infer_archive_metadata_from_ocr(text_value),
             "recordData": parsed["recordData"],
             "archiveFields": parsed["archiveFields"],
             "warnings": parsed["warnings"],
+            "aiUsed": parsed.get("aiUsed", False),
+            "aiFilled": parsed.get("aiFilled", []),
         }, 200
     except RuntimeError as error:
         return {"error": str(error)}, 503
@@ -2214,7 +2219,7 @@ def api_archive_ocr_health():
     if denied:
         return denied
     available = bool(find_tesseract_executable())
-    return {"available": available,
+    return {"available": available, "aiAssist": ai_enabled(),
             "message": "OCR engine is installed." if available else
             "Tesseract is missing. Install it on the backend host or configure TESSERACT_CMD."}, 200
 

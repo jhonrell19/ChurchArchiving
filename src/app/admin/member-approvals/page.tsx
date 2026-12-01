@@ -12,6 +12,7 @@ type Member = {
   evidenceHint: string | null
   emailVerified: boolean
   createdAt: string
+  details: { birthDate: string; sex: string; civilStatus: string; address: string } | null
 }
 
 export default function MemberApprovalsPage() {
@@ -65,10 +66,13 @@ export default function MemberApprovalsPage() {
       <div className="approval-list overflow-x-auto rounded-lg border bg-white">
         <table className="w-full text-left text-sm">
           <thead><tr className="border-b bg-slate-100"><th className="p-3">Member</th>
-            <th className="p-3">Email</th><th className="p-3">Email verified</th>
+            <th className="p-3">Personal details</th><th className="p-3">Email</th><th className="p-3">Email verified</th>
             {enabled && <th className="p-3">Evidence and church record</th>}<th className="p-3">Review reason</th><th className="p-3">Action</th></tr></thead>
           <tbody>{users.map(u => <tr className="border-b" key={u.id}>
             <td data-label="Member" className="p-3">{[u.firstName, u.middleName, u.surname].filter(Boolean).join(' ') || 'Unspecified'}</td>
+            <td data-label="Personal details" className="p-3">{u.details ? <>
+              <p>Born {u.details.birthDate} · {u.details.sex} · {u.details.civilStatus}</p>
+              <p className="text-slate-600">{u.details.address}</p></> : <span className="text-slate-600">Not provided yet</span>}</td>
             <td data-label="Email" className="p-3">{u.email}</td><td data-label="Email verified" className="p-3">{u.emailVerified ? 'Yes' : 'No'}</td>
             {enabled && <td data-label="Evidence and church record" className="p-3">{u.evidenceHint ? <><a className="underline" href={`/api/admin/membership/${u.id}/evidence`} target="_blank" rel="noreferrer">Open private ID</a><p>{u.evidenceHint}</p>
               <label>Baptismal certificate number<input className="block border p-1" maxLength={100} value={matches[u.id] || ''} onChange={e=>setMatches({...matches,[u.id]:e.target.value})}/></label>

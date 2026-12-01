@@ -5,6 +5,9 @@ import { digitsOnly, isValidPersonName, sanitizePersonName } from '@/lib/fieldIn
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import GoogleAuthButton from '@/components/auth/GoogleAuthButton'
+import MemberDetailsFields from '@/components/auth/MemberDetailsFields'
+import { EMPTY_MEMBER_DETAILS, firstDetailError, validateMemberDetails, type MemberDetails } from '@/lib/memberDetails'
+import { EMAIL_RE, validatePassword } from '@/lib/validation'
 
 type Mode = 'login' | 'register'
 
@@ -26,6 +29,8 @@ export default function HomepageAuth() {
     firstName: '', middleName: '', surname: '', phoneNumber: '',
     email: '', password: '', confirmPassword: '',
   })
+  const [details, setDetails] = useState<MemberDetails>(EMPTY_MEMBER_DETAILS)
+  const [detailErrors, setDetailErrors] = useState<Partial<Record<keyof MemberDetails, string>>>({})
 
   useEffect(() => {
     // Begin waking the archive when a visitor arrives, while they sign in.
@@ -90,16 +95,25 @@ export default function HomepageAuth() {
     if (register.phoneNumber && !/^09\d{9}$/.test(register.phoneNumber.trim())) {
       inform('Enter an 11-digit Philippine mobile number starting with 09, or leave it blank.'); return
     }
+    if (!EMAIL_RE.test(register.email.trim())) { inform('Enter a valid email address, like name@gmail.com.'); return }
+    const missing = validatePassword(register.password)
+    if (missing.length) { inform('Password still needs ' + missing.join(', ') + '.'); return }
+    const checked = validateMemberDetails(details)
+    if (!checked.ok) { setDetailErrors(checked.errors); inform(firstDetailError(checked.errors)); return }
+    setDetailErrors({})
     if (!consent) { inform('Please read and accept the Privacy Notice to create an account.'); return }
     setBusy(true); inform('', false)
     try {
       const response = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...register, privacyConsent: consent, policyVersion }),
+        body: JSON.stringify({ ...register, ...details, privacyConsent: consent, policyVersion }),
       })
       const data = await response.json().catch(() => ({}))
-      if (!response.ok) { inform(data.message || 'Could not create an account.'); return }
+      if (!response.ok) {
+        if (data.fieldErrors && typeof data.fieldErrors === 'object') setDetailErrors(data.fieldErrors)
+        inform(data.message || 'Could not create an account.'); return
+      }
       setVerificationEmail(register.email.trim().toLowerCase())
       inform([data.message || 'Account created.', data.phoneStatusNote].filter(Boolean).join(' '), false)
       if (!data.verificationRequired) changeMode('login')
@@ -122,7 +136,7 @@ export default function HomepageAuth() {
     finally { setBusy(false) }
   }
 
-  return <section className="portal-auth-card" aria-labelledby="portal-auth-heading">
+  return <section className={'portal-auth-card ' + (mode === 'login' ? 'is-login' : 'is-register')} aria-labelledby="portal-auth-heading">
     <div className="portal-auth-head">
       <p className="portal-eyebrow">Your parish account</p>
       <h2 id="portal-auth-heading">{mode === 'login' ? 'Welcome back' : 'Join the parish portal'}</h2>
@@ -157,6 +171,8 @@ export default function HomepageAuth() {
       <label htmlFor="portal-middle-name">Middle name (optional)
         <input className={fieldClass} id="portal-middle-name" autoComplete="additional-name" value={register.middleName} maxLength={80} onChange={e=>setRegister(p=>({...p,middleName:sanitizePersonName(e.target.value)}))}/>
       </label>
+      <MemberDetailsFields value={details} onChange={setDetails} errors={detailErrors}
+        inputClass={fieldClass} idPrefix="portal-register"/>
       <label htmlFor="portal-phone">Mobile number (optional)
         <input className={fieldClass} id="portal-phone" type="tel" inputMode="numeric" autoComplete="tel-national" pattern="09[0-9]{9}" maxLength={11} placeholder="09XXXXXXXXX" value={register.phoneNumber} onChange={e=>setRegister(p=>({...p,phoneNumber:digitsOnly(e.target.value, 11)}))}/>
       </label>
@@ -167,7 +183,7 @@ export default function HomepageAuth() {
         <PasswordField label="Password *" guidance className={fieldClass} id="portal-register-password" required minLength={12} autoComplete="new-password" value={register.password} onChange={e=>setRegister(p=>({...p,password:e.target.value}))}/>
         <PasswordField label="Confirm password *" match={register.password} className={fieldClass} id="portal-register-confirm" required minLength={12} autoComplete="new-password" value={register.confirmPassword} onChange={e=>setRegister(p=>({...p,confirmPassword:e.target.value}))}/>
       </div>
-      <p className="portal-form-help">Use at least 8 characters with uppercase and lowercase letters and a number.</p>
+      <p className="portal-form-help">Use at least 12 characters with an uppercase letter, a lowercase letter, a number and a symbol.</p>
       <label className="portal-consent"><input type="checkbox" required checked={consent} onChange={e=>setConsent(e.target.checked)}/>
         <span>I agree to the use of my information for parish membership review. <Link href="/privacy" target="_blank" rel="noopener noreferrer">Read the Privacy Notice.</Link></span>
       </label>

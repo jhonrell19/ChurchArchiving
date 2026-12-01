@@ -5,7 +5,7 @@ on:
   push:
     branches: [dev/security-hardening]
 permissions:
-  contents: read
+  contents: write
 jobs:
   refresh:
     runs-on: ubuntu-latest
@@ -29,12 +29,11 @@ jobs:
       - run: npx prisma generate
       - run: npx tsc --noEmit
       - run: npm run build
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: refreshed-lockfile
-          path: |
-            package.json
-            package-lock.json
-            versions.txt
-            audit.txt
+      - name: Commit the refreshed lockfile back to this branch
+        run: |
+          cat versions.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "Upgrade Next.js, React and sharp to patched versions ($(cat versions.txt))" || echo "nothing to commit"
+          git push

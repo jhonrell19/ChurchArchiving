@@ -5821,15 +5821,15 @@ def _paymongo_mode():
             raise ValueError('Permanent HTTPS APP_BASE_URL required.')
         if 'ngrok' in os.getenv('APP_BASE_URL', '').lower():
             raise ValueError('Temporary tunnel URLs are not approved for live payments.')
-        for category in ('BAPTISMAL', 'CONFIRMATION', 'MARRIAGE', 'OWNERSHIP', 'LAND_AGREEMENT'):
+        # The approval must match the fees actually charged: the ones published
+        # in the fee editor (database), not the starter catalog in config/.
+        published = get_certificate_fees()
+        for category in ('BAPTISMAL', 'CONFIRMATION', 'MARRIAGE', 'OWNERSHIP', 'LAND_AGREEMENT', 'URGENT'):
             value = os.getenv('CERT_FEE_' + category)
             if value is None or not value.isdigit():
                 raise ValueError('All live certificate fees must be explicitly configured, including unpriced categories as 0.')
-            if int(value) != CERTIFICATE_BASE_FEES.get(category.lower(), 0):
-                raise ValueError('Live certificate fee differs from the approved fee catalog; review and re-approve before payments.')
-        urgent = os.getenv('CERT_FEE_URGENT')
-        if urgent is None or not urgent.isdigit() or int(urgent) != CERTIFICATE_URGENT_FEE:
-            raise ValueError('Live urgent fee differs from the approved parish schedule.')
+            if int(value) != int(published.get(category.lower(), 0)):
+                raise ValueError('Live certificate fee differs from the published fees; review and re-approve before payments.')
     return mode, key
 
 

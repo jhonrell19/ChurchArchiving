@@ -3869,7 +3869,7 @@ def api_request_preview(request_id):
     if not os.path.isfile(physical_path):
         return {"error": "Certificate file is missing."}, 404
     try:
-        png = render_preview_png(physical_path)
+        png = render_preview_png(physical_path, cert_request.generated_file)
     except PreviewUnavailable as exc:
         return {"error": str(exc)}, 415
     except Exception:

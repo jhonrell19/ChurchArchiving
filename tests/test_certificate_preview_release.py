@@ -67,6 +67,27 @@ class WatermarkTests(unittest.TestCase):
         page.save()
         self.assertTrue(render_preview_png(pdf).startswith(b"\x89PNG"))
 
+    def test_hash_named_storage_cache_uses_record_name(self):
+        """Private storage caches files by SHA-256 with no extension (Dec 2026 bug)."""
+        import shutil
+        cached = os.path.join(self.tmp.name, "a" * 64)
+        shutil.copyfile(self.png, cached)
+        with self.assertRaises(PreviewUnavailable):
+            render_preview_png(cached)  # no name: type unknown
+        self.assertTrue(render_preview_png(cached, "uploads/releases/request_1/cert.png").startswith(b"\x89PNG"))
+
+    def test_hash_named_pdf_cache(self):
+        try:
+            import fitz  # noqa: F401
+        except ImportError:
+            self.skipTest("PyMuPDF not installed locally")
+        from reportlab.pdfgen import canvas
+        cached = os.path.join(self.tmp.name, "b" * 64)
+        page = canvas.Canvas(cached)
+        page.drawString(72, 720, "CERTIFICATE OF BAPTISM - MARIA HALIMBAWA")
+        page.save()
+        self.assertTrue(render_preview_png(cached, "uploads/releases/request_16/cert.pdf").startswith(b"\x89PNG"))
+
 
 class PreviewAccessTests(unittest.TestCase):
     def setUp(self):
@@ -127,6 +148,7 @@ class PreviewAccessTests(unittest.TestCase):
     def test_word_file_gets_clear_message(self):
         self.file = os.path.join(self.tmp.name, "fictional.docx")
         Path(self.file).write_bytes(b"PK")
+        self.record.generated_file = "uploads/releases/request_42/fictional.docx"
         result = self.call("USER")
         self.assertEqual(status(result), 415)
         self.assertIn("PDF or image", result[0]["error"])

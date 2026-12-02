@@ -65,7 +65,7 @@ def _pdf_pages(path):
     import fitz  # PyMuPDF, in church_backend/requirements.txt
 
     pages = []
-    with fitz.open(path) as pdf:
+    with fitz.open(path, filetype="pdf") as pdf:
         for page in list(pdf)[:MAX_PAGES]:
             zoom = MAX_WIDTH / max(page.rect.width, 1)
             pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
@@ -73,9 +73,13 @@ def _pdf_pages(path):
     return pages
 
 
-def render_preview_png(path):
-    """Watermarked PNG (pages stacked vertically) for a stored release file."""
-    extension = os.path.splitext(path)[1].lower()
+def render_preview_png(path, logical_name=None):
+    """Watermarked PNG (pages stacked vertically) for a stored release file.
+
+    `path` may be a private-storage cache file named only by its hash, with no
+    extension, so the file type comes from the stored record name when given.
+    """
+    extension = os.path.splitext(logical_name or path)[1].lower()
     if extension == ".pdf":
         pages = _pdf_pages(path)
     elif extension in IMAGE_TYPES:

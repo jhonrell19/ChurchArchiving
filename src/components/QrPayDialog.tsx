@@ -103,8 +103,9 @@ export default function QrPayDialog({ requestId, amount, onClose, onSubmitted }:
             {busy ? 'Sending…' : 'I have paid — send reference'}
           </button>
           <p className="text-sm text-slate-600">
-            Your request is marked paid only after parish Staff find this payment in the parish account,
-            usually within one office day. Keep your receipt until then.
+            Send the reference right after paying: Staff match your payment by amount and time. Your
+            request is marked paid only after they find it in the parish account, usually within one
+            office day. Keep your receipt until then.
           </p>
         </div>
       </div>

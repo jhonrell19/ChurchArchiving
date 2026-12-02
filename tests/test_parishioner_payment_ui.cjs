@@ -16,7 +16,11 @@ assert.match(view, /const canStartCheckout = eligibleForPayment && pricingReady 
 assert.match(view, /const canPayOnline = canStartCheckout && paymentMode === 'live'/)
 assert.match(view, /const canSimulateTest = canStartCheckout && paymentMode === 'test'/)
 assert.match(view, /const canResumeCheckout = eligibleForPayment && pricingReady && checkoutConfigured/)
-assert.match(view, /const canUsePayMongo = req\.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&\s+\(canPayOnline \|\| canSimulateTest \|\| canResumeCheckout\)/)
+assert.match(view, /const canUsePayMongo = !useParishQr && req\.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&\s+\(canPayOnline \|\| canSimulateTest \|\| canResumeCheckout\)/)
+// Staff-verified parish QR Ph replaces (never sits beside) the PayMongo button: still one Pay Online.
+assert.match(view, /const useParishQr = manualQrph && paymentMode !== 'live'/)
+assert.match(view, /const canPayByQr = useParishQr && eligibleForPayment && pricingReady && !qrReportOpen/)
+assert.equal((view.match(/onClick=\{\(\) => setQrPay\(/g) || []).length, 1, 'exactly one QR Ph pay button')
 assert.match(view, /canUsePayMongo && \(\s*<button/)
 assert.equal((view.match(/onClick=\{\(\) => void payMongoCheckout\(/g) || []).length, 1, 'exactly one PayMongo checkout button')
 assert.match(view, /Pay Online \$\{formatPeso\(req\.totalFee\)\}/)
@@ -50,6 +54,6 @@ assert.match(proxy, /payment-result\$\/\.test\(path\)\) return m === 'POST' && r
 
 // A sandbox test payment must NEVER authorize official certificate release.
 assert.match(tracker, /Test payment recorded — no real funds collected/)
-assert.match(release, /\['CASH', 'PAYMONGO_LIVE'\]/)
+assert.match(release, /\['CASH', 'PAYMONGO_LIVE', 'QRPH_VERIFIED'\]/)
 assert.match(backend, /Official release requires a verified real cash receipt or live payment/)
 console.log('PASS: one original-style Pay Online button, old-session resume and verification, no duplicate charges or sandbox release')

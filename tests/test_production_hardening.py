@@ -9,10 +9,14 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def payment_config():
+PUBLISHED_FEES = {'baptismal': 300, 'confirmation': 200, 'marriage': 1000,
+                  'ownership': 0, 'land_agreement': 0, 'urgent': 0}
+
+def payment_config(published=None):
     tree = ast.parse((ROOT / 'church_backend/server.py').read_text())
     node = next(x for x in tree.body if isinstance(x, ast.FunctionDef) and x.name == '_paymongo_mode')
-    scope = {'os': os}
+    fees = dict(PUBLISHED_FEES if published is None else published)
+    scope = {'os': os, 'get_certificate_fees': lambda: fees}
     exec(compile(ast.Module(body=[node], type_ignores=[]), '<isolate>', 'exec'), scope)
     return scope['_paymongo_mode']
 
@@ -48,6 +52,25 @@ class PaymentConfigTests(unittest.TestCase):
         with env(PAYMONGO_MODE='live', PAYMONGO_SECRET_KEY='sk_live_fake',
                  SMART_PARISH_ENV='production', PAYMONGO_LIVE_ENABLED='YES', CERT_FEES_APPROVED='YES',
                  APP_BASE_URL='https://parish.example.org', FLASK_DEBUG='0', CERT_FEE_BAPTISMAL=None):
+            with self.assertRaises(ValueError): payment_config()()
+
+LIVE_READY = dict(PAYMONGO_MODE='live', PAYMONGO_SECRET_KEY='sk_live_fake',
+                  SMART_PARISH_ENV='production', PAYMONGO_LIVE_ENABLED='YES', CERT_FEES_APPROVED='YES',
+                  APP_BASE_URL='https://parish.example.org', FLASK_DEBUG='0',
+                  CERT_FEE_BAPTISMAL='300', CERT_FEE_CONFIRMATION='200', CERT_FEE_MARRIAGE='1000',
+                  CERT_FEE_OWNERSHIP='0', CERT_FEE_LAND_AGREEMENT='0', CERT_FEE_URGENT='0')
+
+class LiveFeeApprovalTests(unittest.TestCase):
+    """The live approval must match the fees actually charged (published in the database)."""
+    def test_live_allowed_when_approval_matches_published_fees(self):
+        with env(**LIVE_READY):
+            self.assertEqual(payment_config()()[0], 'live')
+    def test_live_refused_when_published_fee_changed_after_approval(self):
+        with env(**LIVE_READY):
+            with self.assertRaises(ValueError):
+                payment_config({**PUBLISHED_FEES, 'baptismal': 350})()
+    def test_live_refused_when_urgent_fee_not_approved(self):
+        with env(**{**LIVE_READY, 'CERT_FEE_URGENT': None}):
             with self.assertRaises(ValueError): payment_config()()
 
 class LedgerTests(unittest.TestCase):

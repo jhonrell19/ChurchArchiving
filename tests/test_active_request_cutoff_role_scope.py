@@ -39,7 +39,7 @@ class ActiveRequestCutoffRoleScopeTests(unittest.TestCase):
             request=request, g=g, db=db, func=func, or_=or_, os=os, app=app,
             CertificateRequest=CertificateRequest, CertificateIdentity=CertificateIdentity,
             CertificateStatusHistory=CertificateStatusHistory,
-            current_user_id=lambda: g.user_id,
+            current_user_id=lambda: g.user_id, qrph_claim_summary=lambda rid: None,
             allowed_types_for_current_role=lambda: ["baptismal", "confirmation", "marriage"],
         )
         load_function("request_metadata", scope)

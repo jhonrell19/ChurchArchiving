@@ -6,6 +6,7 @@ import RequestTracking, { type RequestWorkflowStep } from '@/components/RequestT
 import { isConfirmedCertificatePayment, isTestCertificatePayment } from '@/lib/certificatePayment'
 import NotificationOutboxControl from './NotificationOutboxControl'
 import CashReceiptPanel from './CashReceiptPanel'
+import QrphReviewPanel, { type QrphClaim } from './QrphReviewPanel'
 import TestPaymentReconciliationPanel from './TestPaymentReconciliationPanel'
 import WalkInRequestForm from './WalkInRequestForm'
 import ReleaseRecordSummary, {
@@ -54,6 +55,7 @@ type CertificateRequest = {
   totalFee: number
   paymentStatus: string
   paymentMethod: string | null
+  qrphClaim?: QrphClaim | null
   paymentReference: string | null
   paidAt: string | null
   status: string
@@ -613,6 +615,11 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
                             Walk-in
                           </span>
                         )}
+                        {item.qrphClaim?.status === 'submitted' && (
+                          <span className="rounded-full border border-violet-300 bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">
+                            QR Ph payment to check
+                          </span>
+                        )}
                         {item.isUrgent && (
                           <span className="font-display text-xs tracking-wider uppercase bg-orange-100 text-orange-700 border border-orange-200 px-2 py-0.5 rounded-full">
                             Urgent
@@ -922,6 +929,17 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
                                 status={item.status}
                                 paymentStatus={item.paymentStatus}
                                 paymentMethod={item.paymentMethod}
+                                onSaved={loadRequests}
+                              />
+                            )}
+                            {!readOnly && (
+                              <QrphReviewPanel
+                                requestId={item.id}
+                                status={item.status}
+                                paymentStatus={item.paymentStatus}
+                                paymentMethod={item.paymentMethod}
+                                totalFee={item.totalFee}
+                                claim={item.qrphClaim}
                                 onSaved={loadRequests}
                               />
                             )}

@@ -72,7 +72,7 @@ export default function RequestTracking({
   const reconciledTest = method === 'PAYMONGO_TEST_RECONCILED' && request.paymentStatus === 'Unpaid'
   const paid = isConfirmedCertificatePayment(request.paymentStatus, method)
   const checkoutPending = method.startsWith('PAYMONGO_') && method.endsWith('_PENDING') && !paid
-  const reversed = method === 'CASH_REVERSED'
+  const reversed = method === 'CASH_REVERSED' || method === 'QRPH_REVERSED'
   const steps = [
     { key: 'submitted' as const, name: 'Request submitted', done: true, detail: 'Open Account information & Requested information tables' },
     { key: 'verify' as const, name: 'Staff verification', done: approved, detail: 'Verify the matching record and approve or reject' },
@@ -84,15 +84,16 @@ export default function RequestTracking({
     ? 'Test payment recorded — no real funds collected'
     : reconciledTest ? 'Previous sandbox payment reconciled — real payment required'
     : paid ? 'Payment confirmed'
-    : reversed ? 'Cash receipt reversed — payment required'
+    : reversed ? (method === 'QRPH_REVERSED' ? 'QR Ph payment reversed — payment required' : 'Cash receipt reversed — payment required')
       : checkoutPending ? 'Checkout started — awaiting verified payment'
         : 'Payment not yet confirmed'
   const paymentType = method === 'CASH' ? 'Cash recorded by staff'
     : reconciledTest ? 'Old PayMongo sandbox test — excluded from payments'
     : isSandbox ? 'PayMongo sandbox / demonstration'
       : method === 'PAYMONGO_LIVE' ? 'PayMongo verified online'
+      : method === 'QRPH_VERIFIED' ? 'QR Ph transfer confirmed by Staff'
         : checkoutPending ? 'PayMongo checkout initiated'
-          : reversed ? 'Cash receipt reversed'
+          : reversed ? (method === 'QRPH_REVERSED' ? 'QR Ph payment reversed' : 'Cash receipt reversed')
             : 'No verified payment method yet'
   const nextAction = stopped
     ? status === 'Rejected'

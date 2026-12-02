@@ -39,14 +39,14 @@ def certificate_report():
     month = func.to_char(timestamp + timedelta(hours=8), 'YYYY-MM')
     # Revenue excludes demo/test payments and unpaid request quotes.
     collected = case(((Record.payment_status == 'Paid') &
-                      (func.upper(Record.payment_method).in_(['CASH', 'PAYMONGO_LIVE'])), Record.total_fee), else_=0)
+                      (func.upper(Record.payment_method).in_(['CASH', 'PAYMONGO_LIVE', 'QRPH_VERIFIED'])), Record.total_fee), else_=0)
     channel = func.coalesce(Record.channel, 'online')
     query = db.session.query(month, Record.sacrament_type, channel, Record.status,
                              func.count(Record.id), func.sum(collected)).filter(
         Record.sacrament_type.in_(scope), timestamp >= first, timestamp < last)
     if by_payment:
         query = query.filter(Record.payment_status == "Paid",
-                             func.upper(Record.payment_method).in_(["CASH", "PAYMONGO_LIVE"]))
+                             func.upper(Record.payment_method).in_(["CASH", "PAYMONGO_LIVE", "QRPH_VERIFIED"]))
     for key, column in [('type', Record.sacrament_type), ('status', Record.status), ('method', Record.payment_method),
                         ('channel', channel)]:
         value = request.args.get(key)
@@ -161,7 +161,7 @@ def schedules():
         category=body.get('type') or None
         status=body.get('status') or None
         method=body.get('method') or None
-        if (category and category not in allowed) or status not in (None,'Pending','Approved','Ready','Released','Rejected') or method not in (None,'CASH','PAYMONGO_LIVE','PAYMONGO_TEST'):
+        if (category and category not in allowed) or status not in (None,'Pending','Approved','Ready','Released','Rejected') or method not in (None,'CASH','PAYMONGO_LIVE','PAYMONGO_TEST','QRPH_VERIFIED'):
             return {'error':'Invalid report filters.'},400
         db.session.execute(text('''INSERT INTO report_schedule(frequency,format,office,created_by,next_run,category,request_status,payment_method)
             VALUES(:f,:fmt,:office,:uid,(now() AT TIME ZONE 'Asia/Manila')::date,:category,:status,:method)'''),

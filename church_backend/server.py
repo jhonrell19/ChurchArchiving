@@ -45,6 +45,7 @@ from walk_in import validate_walk_in, valid_person_name, approximate_date
 from archive_matching import find_record
 from ocr_fields import parse_official_form_fields
 from ai_extract import ai_assist, ai_enabled
+import qrph_payments
 import private_uploads
 from tesseract_runtime import find_tesseract_executable
 
@@ -272,8 +273,11 @@ def serialize_request(r, metadata=None):
                 "lookupOutcome", "lookupConfidence", "suggestedDocumentId", "suggestionDecision"}}
 
     is_parishioner = getattr(g, "user_role", None) == "USER"
+    qrph_claim = qrph_claim_summary(r.id)
 
     return {
+
+        "qrphClaim": qrph_claim,
 
         "identity": identity,
         "history": histories.get(r.id, []),
@@ -3452,7 +3456,7 @@ def api_update_request_status(request_id):
                     "error": "Attach the document before releasing it."
                 }, 400
 
-            if cert_request.payment_status != "Paid" or cert_request.payment_method not in {"CASH", "PAYMONGO_LIVE"}:
+            if cert_request.payment_status != "Paid" or cert_request.payment_method not in {"CASH", "PAYMONGO_LIVE", "QRPH_VERIFIED"}:
                 return {
                     "error": "Official release requires a verified real cash receipt or live payment."
                 }, 409
@@ -5785,6 +5789,8 @@ def certificate_pricing():
         "currency": "PHP",
         "onlinePaymentMode": configured_mode,
         "onlineCheckoutConfigured": online_checkout_configured,
+        # Real-money QR Ph paid to the parish's own code, confirmed by Staff.
+        "manualQrphAvailable": qrph_code_configured(),
         "serviceFees": PARISH_FEES["sacramentalServices"],
         "cemeteryFees": PARISH_FEES["cemetery"],
         "note": PARISH_FEES["notes"],
@@ -5821,15 +5827,15 @@ def _paymongo_mode():
             raise ValueError('Permanent HTTPS APP_BASE_URL required.')
         if 'ngrok' in os.getenv('APP_BASE_URL', '').lower():
             raise ValueError('Temporary tunnel URLs are not approved for live payments.')
-        for category in ('BAPTISMAL', 'CONFIRMATION', 'MARRIAGE', 'OWNERSHIP', 'LAND_AGREEMENT'):
+        # The approval must match the fees actually charged: the ones published
+        # in the fee editor (database), not the starter catalog in config/.
+        published = get_certificate_fees()
+        for category in ('BAPTISMAL', 'CONFIRMATION', 'MARRIAGE', 'OWNERSHIP', 'LAND_AGREEMENT', 'URGENT'):
             value = os.getenv('CERT_FEE_' + category)
             if value is None or not value.isdigit():
                 raise ValueError('All live certificate fees must be explicitly configured, including unpriced categories as 0.')
-            if int(value) != CERTIFICATE_BASE_FEES.get(category.lower(), 0):
-                raise ValueError('Live certificate fee differs from the approved fee catalog; review and re-approve before payments.')
-        urgent = os.getenv('CERT_FEE_URGENT')
-        if urgent is None or not urgent.isdigit() or int(urgent) != CERTIFICATE_URGENT_FEE:
-            raise ValueError('Live urgent fee differs from the approved parish schedule.')
+            if int(value) != int(published.get(category.lower(), 0)):
+                raise ValueError('Live certificate fee differs from the published fees; review and re-approve before payments.')
     return mode, key
 
 
@@ -6152,6 +6158,250 @@ def api_record_cash_receipt(request_id):
         db.session.rollback()
         app.logger.exception("Cash receipt ledger operation failed")
         return {"error": "Cash receipt could not be recorded. No status change committed."}, 500
+
+
+# ---------------------------------------------------------------------------
+# Staff-verified QR Ph payments (deploy/migrations/20261203_qrph_staff_verified.sql)
+# Real money paid to the parish's own QR Ph code. A parishioner's report never
+# marks a request paid; a Staff member confirms it against the PayMongo dashboard.
+# ---------------------------------------------------------------------------
+_QRPH_TABLES_READY = False
+
+
+def qrph_tables_ready():
+    """True once both tables exist. to_regclass never raises, so no transaction is aborted."""
+    global _QRPH_TABLES_READY
+    if _QRPH_TABLES_READY:
+        return True
+    try:
+        row = db.session.execute(text(
+            "SELECT to_regclass('parish_private.qrph_payment_claim') IS NOT NULL "
+            "AND to_regclass('parish_private.payment_qr_code') IS NOT NULL")).scalar()
+    except Exception:
+        db.session.rollback()
+        return False
+    _QRPH_TABLES_READY = bool(row)
+    return _QRPH_TABLES_READY
+
+
+def qrph_code_configured():
+    if not qrph_tables_ready():
+        return False
+    return bool(db.session.execute(text(
+        "SELECT 1 FROM parish_private.payment_qr_code WHERE id = 1")).scalar())
+
+
+def qrph_claim_summary(request_id):
+    """Latest payment report for a request, or None. Safe before the migration."""
+    if not qrph_tables_ready():
+        return None
+    row = db.session.execute(text("""
+        SELECT id, reference_number, amount_cents, status, submitted_at, reviewed_at,
+               review_note, reversed_at, reversal_note
+        FROM parish_private.qrph_payment_claim
+        WHERE request_id = :rid ORDER BY submitted_at DESC, id DESC LIMIT 1
+    """), {"rid": request_id}).mappings().first()
+    if not row:
+        return None
+    note = row["reversal_note"] if row["status"] == "reversed" else row["review_note"]
+    return {
+        "id": row["id"], "referenceNumber": row["reference_number"],
+        "amount": row["amount_cents"] / 100, "status": row["status"],
+        "submittedAt": row["submitted_at"].isoformat() if row["submitted_at"] else None,
+        "reviewedAt": (row["reversed_at"] or row["reviewed_at"]).isoformat()
+        if (row["reversed_at"] or row["reviewed_at"]) else None,
+        "reviewNote": note if row["status"] in {"rejected", "reversed"} else None,
+    }
+
+
+@app.route("/api/payment-qr", methods=["GET"])
+def api_get_payment_qr():
+    denied = require_roles("USER", "STAFF", "BURIAL_ADMIN", "ADMIN")
+    if denied:
+        return denied
+    if not qrph_tables_ready():
+        return {"error": "QR Ph payments are not set up."}, 404
+    row = db.session.execute(text(
+        "SELECT mime, image, sha256 FROM parish_private.payment_qr_code WHERE id = 1")).first()
+    if not row:
+        return {"error": "The parish QR Ph code has not been uploaded."}, 404
+    response = make_response(bytes(row.image))
+    response.headers["Content-Type"] = row.mime
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Content-Disposition"] = "inline; filename=parish-qrph"
+    return response
+
+
+@app.route("/api/payment-qr", methods=["POST"])
+def api_upload_payment_qr():
+    denied = require_roles("ADMIN")
+    if denied:
+        return denied
+    if not qrph_tables_ready():
+        return {"error": "Apply the QR Ph migration first."}, 503
+    upload = request.files.get("qr")
+    if not upload:
+        return {"error": "Choose the QR Ph image to upload."}, 400
+    data = upload.read(qrph_payments.MAX_QR_BYTES + 1)
+    if len(data) > qrph_payments.MAX_QR_BYTES:
+        return {"error": "The image must be 2 MB or smaller."}, 400
+    mime = qrph_payments.detect_image_mime(data)
+    if not mime or len(data) < 100:
+        return {"error": "Upload a PNG, JPEG or WebP image of the QR Ph code."}, 400
+    import hashlib
+    digest = hashlib.sha256(data).hexdigest()
+    actor = current_user_id()
+    db.session.execute(text("""
+        INSERT INTO parish_private.payment_qr_code (id, mime, image, sha256, updated_by, updated_at)
+        VALUES (1, :mime, :image, :sha, :actor, now())
+        ON CONFLICT (id) DO UPDATE SET mime = EXCLUDED.mime, image = EXCLUDED.image,
+            sha256 = EXCLUDED.sha256, updated_by = EXCLUDED.updated_by, updated_at = now()
+    """), {"mime": mime, "image": data, "sha": digest, "actor": actor})
+    db.session.add(AuditLog(user=g.user_email or str(actor),
+                            action=f"Parish QR Ph code uploaded (sha256 {digest[:12]})"))
+    db.session.commit()
+    return {"ok": True, "sha256": digest}, 200
+
+
+@app.route("/api/requests/<int:request_id>/qrph-claim", methods=["POST"])
+def api_submit_qrph_claim(request_id):
+    denied = require_roles("USER")
+    if denied:
+        return denied
+    if not qrph_code_configured():
+        return {"error": "QR Ph payment is not available yet. Please pay at the parish office."}, 503
+    payload = request.get_json(silent=True) or {}
+    reference = qrph_payments.normalize_reference(payload.get("referenceNumber"))
+    if not reference:
+        return {"error": "Enter the reference number from your GCash, Maya or bank receipt (6–40 letters and numbers)."}, 400
+    from sqlalchemy.exc import IntegrityError
+    try:
+        cert = (CertificateRequest.query.filter_by(id=request_id).with_for_update().one_or_none())
+        if not cert:
+            return {"error": "Request not found."}, 404
+        if cert.requester_user_id != current_user_id():
+            return {"error": "Forbidden."}, 403
+        if cert.status not in {"Approved", "Ready"}:
+            return {"error": "You can pay once the parish approves your request."}, 409
+        if cert.payment_status == "Paid":
+            return {"error": "This request is already paid."}, 409
+        amount = int(cert.total_fee or 0) * 100
+        if amount <= 0:
+            return {"error": "This request has no fee to pay online."}, 409
+        recent = db.session.execute(text("""
+            SELECT count(*) FROM parish_private.qrph_payment_claim
+            WHERE request_id = :rid AND submitted_at > now() - interval '1 day'
+        """), {"rid": request_id}).scalar()
+        if recent >= qrph_payments.CLAIMS_PER_REQUEST_PER_DAY:
+            return {"error": "Too many payment reports today. Please contact the parish office."}, 429
+        used = db.session.execute(text("""
+            SELECT 1 FROM parish_private.qrph_payment_claim
+            WHERE reference_number = :ref AND status IN ('confirmed', 'reversed')
+        """), {"ref": reference}).scalar()
+        if used:
+            return {"error": "That reference number was already used for another payment."}, 409
+        db.session.execute(text("""
+            INSERT INTO parish_private.qrph_payment_claim
+                (request_id, reference_number, amount_cents, submitted_by)
+            VALUES (:rid, :ref, :amount, :uid)
+        """), {"rid": request_id, "ref": reference, "amount": amount, "uid": current_user_id()})
+        db.session.add(AuditLog(user=g.user_email or str(current_user_id()),
+                                action=f"QR Ph payment reported for request #{request_id}: ref {reference}, PHP {amount // 100}"))
+        db.session.commit()
+        return {"ok": True, "claim": qrph_claim_summary(request_id)}, 201
+    except IntegrityError:
+        db.session.rollback()
+        return {"error": "A payment report for this request is already waiting for Staff review."}, 409
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("QR Ph claim failed")
+        return {"error": "Your payment report could not be saved. Please try again."}, 500
+
+
+@app.route("/api/requests/<int:request_id>/qrph-review", methods=["POST"])
+def api_review_qrph_claim(request_id):
+    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    if denied:
+        return denied
+    if not qrph_tables_ready():
+        return {"error": "QR Ph payments are not set up."}, 503
+    payload = request.get_json(silent=True) or {}
+    action = payload.get("action")
+    note = qrph_payments.clean_note(payload.get("note"))
+    if action not in qrph_payments.REVIEW_ACTIONS:
+        return {"error": "Choose confirm, reject or reverse."}, 400
+    if not note:
+        return {"error": "Write a note of 5–500 characters (what you checked in PayMongo)."}, 400
+    from sqlalchemy.exc import IntegrityError
+    try:
+        actor = int(getattr(g, "user_id", "") or 0)
+        if actor <= 0:
+            return {"error": "Authenticated staff ID required."}, 403
+        cert = (CertificateRequest.query.filter_by(id=request_id).with_for_update().one_or_none())
+        if not cert:
+            return {"error": "Request not found."}, 404
+        if not staff_can_access_request(cert):
+            return {"error": "Forbidden."}, 403
+        wanted = "confirmed" if action == "reverse" else "submitted"
+        claim = db.session.execute(text("""
+            SELECT id, reference_number, amount_cents, status FROM parish_private.qrph_payment_claim
+            WHERE request_id = :rid AND status = :status
+            ORDER BY submitted_at DESC, id DESC LIMIT 1 FOR UPDATE
+        """), {"rid": request_id, "status": wanted}).mappings().first()
+        if not claim:
+            return {"error": "No payment report to review." if action != "reverse"
+                    else "No confirmed QR Ph payment to reverse."}, 409
+        new_status, error = qrph_payments.review_transition(
+            action, claim["status"], cert.payment_status, cert.payment_method)
+        if error:
+            return {"error": error}, 409
+        if action == "confirm":
+            if cert.status not in {"Approved", "Ready"}:
+                return {"error": "Only approved, unreleased requests can be confirmed as paid."}, 409
+            if int(cert.total_fee or 0) * 100 != int(claim["amount_cents"]):
+                return {"error": "The fee changed after this report. Reject it and ask the parishioner to pay the current amount."}, 409
+        if action == "reverse":
+            db.session.execute(text("""
+                UPDATE parish_private.qrph_payment_claim
+                SET status = 'reversed', reversed_by = :actor, reversed_at = now(), reversal_note = :note
+                WHERE id = :id
+            """), {"actor": actor, "note": note, "id": claim["id"]})
+            cert.payment_status = "Unpaid"
+            cert.payment_method = "QRPH_REVERSED"
+            cert.paid_at = None
+        else:
+            db.session.execute(text("""
+                UPDATE parish_private.qrph_payment_claim
+                SET status = :status, reviewed_by = :actor, reviewed_role = :role,
+                    reviewed_at = now(), review_note = :note
+                WHERE id = :id
+            """), {"status": new_status, "actor": actor, "role": g.user_role,
+                    "note": note, "id": claim["id"]})
+            if action == "confirm":
+                cert.payment_status = "Paid"
+                cert.payment_method = "QRPH_VERIFIED"
+                cert.payment_reference = ("QRPH-" + claim["reference_number"])[:100]
+                cert.paid_at = datetime.utcnow()
+        db.session.add(AuditLog(user=g.user_email or str(actor),
+                                action=f"QR Ph payment {new_status} for request #{request_id}: "
+                                       f"ref {claim['reference_number']}; note: {note[:250]}",
+                                document_id=cert.matched_document_id))
+        db.session.commit()
+        return {"ok": True, "requestId": request_id, "action": action,
+                "requesterUserId": getattr(cert, "requester_user_id", None),
+                "sacramentType": getattr(cert, "sacrament_type", None),
+                "paymentStatus": cert.payment_status,
+                "paymentMethod": cert.payment_method,
+                "paymentReference": cert.payment_reference,
+                "claim": qrph_claim_summary(request_id)}, 200
+    except IntegrityError:
+        db.session.rollback()
+        return {"error": "That reference number was already confirmed for another request."}, 409
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("QR Ph review failed")
+        return {"error": "The review could not be saved. Nothing was changed."}, 500
 
 
 @app.route("/api/paymongo/confirm-internal", methods=["POST"])

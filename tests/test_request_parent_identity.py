@@ -32,7 +32,7 @@ class RequestIdentityTests(unittest.TestCase):
                      AuditLog=AuditLog, CemeterySlot=CemeterySlot,
                      MAIN_ADMIN_TYPES=['baptismal'], BURIAL_ADMIN_TYPES=['burial', 'land_agreement', 'ownership'],
                      require_roles=lambda *roles: None if g.user_role in roles else ({}, 403),
-                     current_user_id=lambda: g.user_id, relative_claims_enabled=lambda: False,
+                     current_user_id=lambda: g.user_id, qrph_claim_summary=lambda rid: None, relative_claims_enabled=lambda: False,
                      allowed_types_for_current_role=lambda: ['burial'] if g.user_role == 'BURIAL_ADMIN' else ['baptismal'],
                      get_certificate_fees=lambda: {'baptismal': 100, 'ownership': 0, 'land_agreement': 0, 'urgent': 0})
         load_function('request_metadata', scope)

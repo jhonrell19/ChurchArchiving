@@ -93,8 +93,11 @@ export default function QrphReviewPanel({
           <dd className="text-slate-900">{when(open ? claim.submittedAt : claim.reviewedAt)}</dd></div>
       </dl>
       {open && <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
-        <li>Open the parish PayMongo dashboard → <strong>Payments</strong>.</li>
-        <li>Find a <strong>paid</strong> QR Ph payment with this reference number and exactly this amount.</li>
+        <li>Open the parish PayMongo dashboard → <strong>Payments</strong> (or check the PayMongo SMS on the office phone).</li>
+        <li>Find a <strong>PAID</strong> QR Ph payment of <strong>exactly {peso(claim.amount)}</strong>, made shortly
+          before {when(claim.submittedAt)}, that no other request has used.</li>
+        <li>The parishioner&apos;s GCash/Maya/bank reference usually differs from PayMongo&apos;s own Ref Num,
+          so match by <strong>amount and time</strong>. Write PayMongo&apos;s payment ID or Ref Num in the note.</li>
         <li>Confirm only if you find it. A screenshot from the parishioner is not proof.</li>
       </ol>}
       {feeChanged && <p role="alert" className="rounded-lg bg-amber-100 p-2 text-sm text-amber-900">
@@ -104,7 +107,7 @@ export default function QrphReviewPanel({
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-800">
           {open ? 'What you checked' : 'Reason for reversal'}
           <textarea rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)}
-            placeholder={open ? 'Found in PayMongo Payments, paid 2 Dec 2026 9:14 PM' : 'Refunded to parishioner; approved by parish priest'}
+            placeholder={open ? 'PayMongo Ref Num 099662 (pay_…), ₱1.00, paid 2 Dec 10:35 PM' : 'Refunded to parishioner; approved by parish priest'}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-base" />
         </label>
         {open && <p className="text-xs text-slate-600">If you reject, the parishioner sees this note.</p>}

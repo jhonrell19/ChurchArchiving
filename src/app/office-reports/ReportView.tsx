@@ -46,7 +46,7 @@ export default function ReportView({ officeHome, burial, supervisor }: { officeH
       <label>Certificate<select name="type"><option value="">All types</option>{types.map(t => <option key={t}>{t}</option>)}</select></label>
       <label>Channel<select name="channel"><option value="">All channels</option><option value="online">Online</option><option value="walk_in">Walk-in</option></select></label>
       <label>Status<select name="status"><option value="">All statuses</option>{['Pending','Approved','Rejected','Ready','Released'].map(s => <option key={s}>{s}</option>)}</select></label>
-      <label>Payment<select name="method"><option value="">All methods</option><option value="CASH">Cash</option><option value="PAYMONGO_LIVE">QR Ph · live</option><option value="PAYMONGO_TEST">QR Ph · test</option></select></label>
+      <label>Payment<select name="method"><option value="">All methods</option><option value="CASH">Cash</option><option value="PAYMONGO_LIVE">QR Ph · live</option><option value="QRPH_VERIFIED">QR Ph · Staff-verified</option><option value="PAYMONGO_TEST">QR Ph · test</option></select></label>
       <button>Apply filters</button>
     </form>
     {state ? <p role="status">{state}</p> : <>

@@ -103,7 +103,7 @@ class WalkInDatabaseTests(unittest.TestCase):
                      validate_walk_in=validate_walk_in,
                      get_certificate_fees=lambda: {"baptismal": 150, "confirmation": 150, "marriage": 300},
                      allowed_types_for_current_role=lambda: MAIN,
-                     current_user_id=lambda: g.user_id,
+                     current_user_id=lambda: g.user_id, qrph_claim_summary=lambda rid: None,
                      require_roles=lambda *roles: None if g.user_role in roles else ({"error": "Forbidden"}, 403))
         load_function("request_metadata", scope)
         load_function("serialize_request", scope)

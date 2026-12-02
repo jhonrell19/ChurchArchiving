@@ -36,7 +36,7 @@ export default function SupervisorReports(){
       <label>Format<select name="format"><option>pdf</option><option>xlsx</option></select></label>
       <label>Certificate<select name="type"><option value="">All in office</option>{['baptismal','confirmation','marriage','ownership','land_agreement','burial'].map(x=><option key={x}>{x}</option>)}</select></label>
       <label>Status<select name="status"><option value="">All</option>{['Pending','Approved','Ready','Released','Rejected'].map(x=><option key={x}>{x}</option>)}</select></label>
-      <label>Payment<select name="method"><option value="">All</option><option>CASH</option><option>PAYMONGO_LIVE</option><option>PAYMONGO_TEST</option></select></label>
+      <label>Payment<select name="method"><option value="">All</option><option>CASH</option><option>PAYMONGO_LIVE</option><option>QRPH_VERIFIED</option><option>PAYMONGO_TEST</option></select></label>
       <button disabled={busy}>Create schedule</button></form>
     {schedules.map(s=><p key={s.id}>{s.office} · {s.frequency} · {s.format.toUpperCase()} · {s.enabled?'Next '+s.next_run:'Disabled'}{' '}
       {s.latest && <a href={base+'schedules/'+s.id+'/latest'}>Download last report</a>}{' '}

@@ -7,6 +7,7 @@ import { certificatePaymentLabel, isConfirmedCertificatePayment, isTestCertifica
 import identityConfig from '../../../../config/certificate_identity.json'
 import { confirmReturnedPayment } from '@/lib/paymentReturn'
 import CertificatePreviewDialog from '@/components/CertificatePreviewDialog'
+import QrPayDialog from '@/components/QrPayDialog'
 import ApproximateDateInput, { isValidApproximateDate } from '@/components/ApproximateDateInput'
 import { digitsOnly, isValidPastCalendarDate, isValidPersonName, philippineToday, sanitizePersonName } from '@/lib/fieldInput'
 import { useEffect, useState } from 'react'
@@ -56,6 +57,11 @@ type CertificateRequest = {
   paymentStatus: string
   paymentMethod: string | null
   paymentReference: string | null
+  qrphClaim?: {
+    id: number; referenceNumber: string; amount: number
+    status: 'submitted' | 'confirmed' | 'rejected' | 'reversed'
+    submittedAt: string | null; reviewedAt: string | null; reviewNote: string | null
+  } | null
   paidAt: string | null
   status: string
   remarks: string | null
@@ -219,6 +225,8 @@ export default function RequestsPage() {
   const { toast, confirmAction } = useFeedback()
   const [paymentNotice,setPaymentNotice] = useState('')
   const [previewId, setPreviewId] = useState<number | null>(null)
+  const [qrPay, setQrPay] = useState<{ id: number; amount: number } | null>(null)
+  const [manualQrph, setManualQrph] = useState(false)
   useEffect(() => {
     const params = new URLSearchParams(location.search)
     const id = params.get('requestId')
@@ -284,6 +292,7 @@ export default function RequestsPage() {
         setPaymentMode(data.onlinePaymentMode === 'live' ? 'live'
           : data.onlinePaymentMode === 'test' ? 'test' : 'unavailable')
         setCheckoutConfigured(data.onlineCheckoutConfigured === true)
+        setManualQrph(data.manualQrphAvailable === true)
         setServiceFees(data.serviceFees || {})
         setCemeteryFees(data.cemeteryFees || {})
         setPricingReady(true)
@@ -1219,7 +1228,13 @@ if (
                   Boolean(req.paymentReference?.startsWith('cs_')) && resumeMode === paymentMode
                 // One original-style Pay Online action. The server determines
                 // whether to create, resume, or verify the existing checkout.
-                const canUsePayMongo = req.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&
+                // Real-money QR Ph to the parish's own code, confirmed by Staff.
+                // Used whenever live PayMongo checkout is not available, and it
+                // replaces the sandbox test checkout so only real payments are taken.
+                const useParishQr = manualQrph && paymentMode !== 'live'
+                const qrReportOpen = req.qrphClaim?.status === 'submitted'
+                const canPayByQr = useParishQr && eligibleForPayment && pricingReady && !qrReportOpen
+                const canUsePayMongo = !useParishQr && req.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&
                   (canPayOnline || canSimulateTest || canResumeCheckout)
 
                 // Official copy = signed, dry-sealed paper at the parish office.
@@ -1397,6 +1412,21 @@ if (
                             Hide From My History
                           </button>
                         )}
+                        {canPayByQr && (
+                          <button
+                            type="button"
+                            onClick={() => setQrPay({ id: req.id, amount: req.totalFee })}
+                            className="inline-flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg bg-emerald-600 px-4 py-2 font-display text-[12px] font-semibold text-white transition-colors hover:bg-emerald-700"
+                            aria-label={`Pay Online ${formatPeso(req.totalFee)} with QR Ph (GCash, Maya or bank) for request IFI-REQ-${String(req.id).padStart(4, '0')}`}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <i className="ti ti-qrcode text-[16px]" aria-hidden="true" />
+                              {`Pay Online ${formatPeso(req.totalFee)}`}
+                            </span>
+                            <span className="text-[10px]">QR Ph · GCash, Maya or bank</span>
+                          </button>
+                        )}
+
                         {canUsePayMongo && (
                           <button
                             type="button"
@@ -1428,6 +1458,19 @@ if (
                       </div>
                     </div>
 
+                    {req.qrphClaim && req.qrphClaim.status !== 'confirmed' && (
+                      <div role="status" className={`mt-3 rounded-lg border p-3 text-[14px] ${
+                        req.qrphClaim.status === 'submitted'
+                          ? 'border-violet-200 bg-violet-50 text-violet-900'
+                          : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+                        {req.qrphClaim.status === 'submitted'
+                          ? <>Payment reported (reference <span className="font-mono font-semibold">{req.qrphClaim.referenceNumber}</span>, {formatPeso(req.qrphClaim.amount)}). The parish office is checking it; your request will show Paid once confirmed.</>
+                          : req.qrphClaim.status === 'rejected'
+                            ? <>The parish office could not find your payment with reference <span className="font-mono font-semibold">{req.qrphClaim.referenceNumber}</span>{req.qrphClaim.reviewNote ? ': ' + req.qrphClaim.reviewNote : '.'} Check the reference number and send it again, or visit the parish office.</>
+                            : <>Your QR Ph payment record was reversed by the parish office{req.qrphClaim.reviewNote ? ': ' + req.qrphClaim.reviewNote : '.'} Please contact the parish office.</>}
+                      </div>
+                    )}
+
                     {req.status === 'Ready' && !req.generatedFile && (
                       <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
                         <p className="font-body text-[12px] text-red-600">
@@ -1441,6 +1484,14 @@ if (
             </div>
           )}
         </div>
+      )}
+      {qrPay !== null && (
+        <QrPayDialog requestId={qrPay.id} amount={qrPay.amount} onClose={() => setQrPay(null)}
+          onSubmitted={async () => {
+            setQrPay(null)
+            toast.success('Payment reference sent. The parish office will confirm it, usually within one office day.')
+            await loadRequests()
+          }} />
       )}
       {previewId !== null && (
         <CertificatePreviewDialog requestId={previewId} onClose={() => setPreviewId(null)} />

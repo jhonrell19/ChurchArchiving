@@ -13,7 +13,7 @@ for (const method of ['PAYMONGO_TEST','PAYMONGO_TEST_PENDING','DEMO','paymongo_t
   assert.equal(isConfirmedCertificatePayment('Paid',method),false,method)
   assert.match(certificatePaymentLabel('Paid',method),/Test payment.+no real funds/)
 }
-for (const method of ['PAYMONGO_LIVE','CASH','cash']) {
+for (const method of ['PAYMONGO_LIVE','CASH','cash','QRPH_VERIFIED']) {
   assert.equal(isTestCertificatePayment(method),false, method)
   assert.equal(isConfirmedCertificatePayment('Paid',method),true,method)
   assert.equal(certificatePaymentLabel('Paid',method),'Paid')
@@ -38,7 +38,7 @@ assert.match(staff,/isTestCertificatePayment\(item\.paymentMethod\)/)
 assert.match(staff,/<TestPaymentReconciliationPanel/)
 assert.match(backend,/def api_reconcile_test_payment\(request_id\):/)
 assert.match(backend,/cert\.payment_method = "PAYMONGO_TEST_RECONCILED"/)
-assert.match(backend,/cert_request\.payment_method not in \{"CASH", "PAYMONGO_LIVE"\}/)
+assert.match(backend,/cert_request\.payment_method not in \{"CASH", "PAYMONGO_LIVE", "QRPH_VERIFIED"\}/)
 assert.match(user,/certificatePaymentLabel\(req\.paymentStatus, req\.paymentMethod\)/)
 assert.match(user,/const confirmedPayment = isConfirmedCertificatePayment\(req\.paymentStatus, req\.paymentMethod\)/)
 assert.match(user,/This is a test payment, not real money/)

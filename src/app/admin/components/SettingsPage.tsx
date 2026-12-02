@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import CertificateFeesEditor from './CertificateFeesEditor'
+import PaymentQrUpload from './PaymentQrUpload'
 
 function SettingsRow({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -21,6 +22,9 @@ export default function SettingsPage({ manageWebsite, managePolicy, accountEmail
     <section aria-label="Admin settings" className="mx-auto w-full max-w-5xl overflow-hidden rounded-xl border border-slate-200 bg-white">
       <SettingsRow title="Certificate fees">
         <CertificateFeesEditor />
+      </SettingsRow>
+      <SettingsRow title="QR Ph payment code">
+        <PaymentQrUpload />
       </SettingsRow>
       {manageWebsite && <SettingsRow title="Website content management">
         <p>Update the homepage, weekly services, parish contact details and parish history.</p>

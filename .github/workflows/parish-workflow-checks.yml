@@ -10,6 +10,7 @@ on:
       - 'deploy/migrations/20261128_certificate_workflow.sql'
       - 'deploy/migrations/20261130_*.sql'
       - 'deploy/migrations/20261202_*.sql'
+      - 'deploy/migrations/20261203_*.sql'
       - 'prisma/schema.prisma'
       - 'src/**'
 permissions:
@@ -58,6 +59,26 @@ jobs:
           must_fail "DELETE FROM parish_private.certificate_release"
           must_fail "INSERT INTO parish_private.certificate_release(request_id, released_to_name, released_to_relationship, id_checked, released_by) VALUES (2, 'Jose Halimbawa', 'Requester', false, 'x')"
           test "$(q -c 'SELECT count(*) FROM parish_private.certificate_release')" = 1
+      - name: Apply QR Ph migration twice and check its rules
+        run: |
+          sudo -u postgres createdb parish_qrph_ci
+          q() { sudo -u postgres psql -v ON_ERROR_STOP=1 -q -At parish_qrph_ci "$@"; }
+          must_fail() { if q -c "$1" 2>/dev/null; then echo "Expected the database to refuse: $1"; exit 1; fi; }
+          q -c 'CREATE SCHEMA parish_private; CREATE TABLE parish_private.certificate_request(id integer PRIMARY KEY); INSERT INTO parish_private.certificate_request VALUES (1),(2);'
+          for pass in 1 2; do q < deploy/migrations/20261203_qrph_staff_verified.sql; done
+          C="INSERT INTO parish_private.qrph_payment_claim(request_id,reference_number,amount_cents,submitted_by) VALUES"
+          q -c "$C (1,'REF123456',30000,7)"
+          must_fail "$C (1,'REF999999',30000,7)"
+          must_fail "$C (2,'ref12',30000,7)"
+          q -c "UPDATE parish_private.qrph_payment_claim SET status='confirmed', reviewed_by=3, reviewed_role='STAFF', reviewed_at=now(), review_note='Seen in PayMongo' WHERE id=1"
+          must_fail "$C (2,'REF123456',30000,8); UPDATE parish_private.qrph_payment_claim SET status='confirmed', reviewed_by=3, reviewed_role='STAFF', reviewed_at=now(), review_note='dup ref' WHERE request_id=2"
+          must_fail "UPDATE parish_private.qrph_payment_claim SET amount_cents=1 WHERE id=1"
+          must_fail "UPDATE parish_private.qrph_payment_claim SET status='submitted' WHERE id=1"
+          must_fail "DELETE FROM parish_private.qrph_payment_claim WHERE id=1"
+          must_fail "UPDATE parish_private.qrph_payment_claim SET status='reversed' WHERE id=1"
+          q -c "UPDATE parish_private.qrph_payment_claim SET status='reversed', reversed_by=3, reversed_at=now(), reversal_note='Wrong request' WHERE id=1"
+          q -c "$C (1,'REF777777',30000,7)"
+          must_fail "INSERT INTO parish_private.payment_qr_code(id,mime,image,sha256,updated_by) VALUES (2,'image/png',decode(repeat('00',200),'hex'),repeat('a',64),1)"
       - name: Apply member-profile migration twice and check its rules
         run: |
           sudo -u postgres createdb parish_profile_ci

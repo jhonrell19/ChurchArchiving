@@ -1,3 +1,4 @@
+import { isTransactionalEmailConfigured } from '@/lib/email'
 import { NextResponse } from 'next/server'
 import { getCurrentUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
@@ -27,8 +28,9 @@ export async function GET() {
     const autoSend = process.env.PARISH_STATUS_AUTO_SEND === 'enabled'
     const smsConfigured = process.env.PARISH_NOTIFICATION_SMS === 'enabled' &&
       process.env.PHONE_OTP_PROVIDER === 'textbee' && Boolean(process.env.TEXTBEE_API_KEY?.trim())
+    // Same check the sender uses, so Gmail API transport is recognised too.
     const emailConfigured = process.env.PARISH_NOTIFICATION_EMAIL === 'enabled' &&
-      Boolean(process.env.RESEND_API_KEY?.trim() && process.env.EMAIL_FROM?.trim())
+      isTransactionalEmailConfigured()
     return json({ enabled: true, pending, offices, autoSend, smsConfigured, emailConfigured })
   } catch {
     return json({ message: 'Notification outbox is unavailable.' }, 503)

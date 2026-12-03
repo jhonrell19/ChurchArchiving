@@ -1,8 +1,11 @@
 'use client'
 
+import {
+  expectedProcessingSeconds, overallPercent, readMediaDuration, stageLabel, type TranscribeStage,
+} from '@/lib/transcriptionProgress'
 import { useFeedback } from '@/components/ui/FeedbackProvider'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import MassMediaPlayer from '../../components/MassMediaPlayer'
 import { STATUS_STYLE, inputCls, selectCls } from '../data/ui'
 
@@ -53,6 +56,55 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
   const [cloudRecording, setCloudRecording] = useState<Record<number, File | null>>({})
   const [cloudAuthorized, setCloudAuthorized] = useState<Record<number, boolean>>({})
   const [cloudBusy, setCloudBusy] = useState<number | null>(null)
+  const [progress, setProgress] = useState<{ massId: number; stage: TranscribeStage; percent: number; label: string } | null>(null)
+  const xhrRef = useRef<XMLHttpRequest | null>(null)
+  const tickRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  useEffect(() => () => {
+    if (tickRef.current) clearInterval(tickRef.current)
+    xhrRef.current?.abort()
+  }, [])
+
+  const cancelTranscription = () => {
+    xhrRef.current?.abort()
+  }
+
+  /** POST with real upload progress (XHR), then an estimated processing phase. */
+  const postWithProgress = (massId: number, body: FormData, file: File, durationSeconds: number | null) =>
+    new Promise<{ status: number; result: Record<string, unknown> }>((resolve, reject) => {
+      const expected = expectedProcessingSeconds(durationSeconds, file.size)
+      let processingStarted = 0
+      const show = (stage: TranscribeStage, uploadFraction: number) => {
+        const elapsed = processingStarted ? (Date.now() - processingStarted) / 1000 : 0
+        const percent = overallPercent(stage, uploadFraction, elapsed, expected)
+        setProgress({ massId, stage, percent, label: stageLabel(stage, percent, elapsed, expected) })
+      }
+      const startProcessing = () => {
+        if (processingStarted) return
+        processingStarted = Date.now()
+        show('processing', 1)
+        tickRef.current = setInterval(() => show('processing', 1), 500)
+      }
+      const stopTicking = () => { if (tickRef.current) { clearInterval(tickRef.current); tickRef.current = null } }
+      const xhr = new XMLHttpRequest()
+      xhrRef.current = xhr
+      xhr.open('POST', '/api/admin/masses/' + massId + '/transcribe')
+      xhr.responseType = 'text'
+      xhr.upload.onprogress = event => {
+        if (event.lengthComputable) show('uploading', event.loaded / Math.max(1, event.total))
+      }
+      xhr.upload.onload = startProcessing
+      xhr.onload = () => {
+        stopTicking()
+        let result: Record<string, unknown> = {}
+        try { result = JSON.parse(xhr.responseText || '{}') } catch { result = {} }
+        if (xhr.status >= 200 && xhr.status < 300) show('done', 1)
+        resolve({ status: xhr.status, result })
+      }
+      xhr.onerror = () => { stopTicking(); reject(new Error('network')) }
+      xhr.onabort = () => { stopTicking(); reject(new Error('aborted')) }
+      show('uploading', 0)
+      xhr.send(body)
+    })
 
   const transcribeInWebsite = async (massId: number) => {
     const recording = cloudRecording[massId]
@@ -70,26 +122,29 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
     }
     if (cloudBusy !== null) return
     setCloudBusy(massId)
+    setProgress({ massId, stage: 'uploading', percent: 0, label: 'Preparing recording…' })
     try {
       const body = new FormData()
       body.append('recording', recording)
       body.append('authorized', 'yes')
-      const response = await fetch('/api/admin/masses/' + massId + '/transcribe', {
-        method: 'POST', body, cache: 'no-store',
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) {
+      const duration = await readMediaDuration(recording)
+      const { status, result: raw } = await postWithProgress(massId, body, recording, duration)
+      const result = raw as { error?: string; transcriptText?: unknown; summaryText?: unknown; summaryGenerated?: unknown }
+      if (status < 200 || status >= 300) {
+        setProgress(null)
         toast.error(result.error || 'Cloud transcription failed.')
         return
       }
       if (typeof result.transcriptText !== 'string' || !result.transcriptText.trim()) {
+        setProgress(null)
         toast.error('No transcription was returned.')
         return
       }
+      const transcriptText = result.transcriptText
       setTranscriptionForm(prev => ({
         ...prev,
         [massId]: {
-          transcriptText: result.transcriptText,
+          transcriptText,
           summaryText: typeof result.summaryText === 'string' && result.summaryText.trim()
             ? result.summaryText : '',
         },
@@ -99,10 +154,16 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
       } else {
         toast.warning('Cloud transcript prepared. Enter your summary before saving.')
       }
-    } catch {
-      toast.error('Could not reach the cloud transcription service.')
+    } catch (error) {
+      setProgress(null)
+      if (error instanceof Error && error.message === 'aborted')
+        toast.warning('Transcription cancelled. Nothing was saved.')
+      else
+        toast.error('Could not reach the cloud transcription service.')
     } finally {
+      xhrRef.current = null
       setCloudBusy(null)
+      setTimeout(() => setProgress(current => current?.stage === 'done' ? null : current), 4000)
     }
   }
 
@@ -625,10 +686,35 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
                               className="min-h-11 rounded-lg bg-emerald-900 px-4 py-2 font-semibold text-white disabled:opacity-50">
                               {cloudBusy === m.id ? 'Transcribing in the cloud…' : 'Transcribe Homily in Website'}
                             </button>
+                            {cloudBusy === m.id && (
+                              <button type="button" onClick={cancelTranscription}
+                                className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-800">
+                                Cancel
+                              </button>
+                            )}
                             <span className="text-xs text-slate-600">
-                              First release: keep this page open while processing. Long recordings need the next queued/chunked upgrade.
+                              Keep this page open while processing. Files up to 23 MB.
                             </span>
                           </div>
+                          {progress?.massId === m.id && (
+                            <div className="space-y-1" aria-live="polite">
+                              <div role="progressbar" aria-label="Transcription progress"
+                                aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}
+                                aria-valuetext={progress.label}
+                                className="h-3 w-full overflow-hidden rounded-full bg-emerald-100">
+                                <div className={`h-full rounded-full transition-[width] duration-500 ease-out ${
+                                  progress.stage === 'done' ? 'bg-emerald-600' : 'bg-emerald-800'}`}
+                                  style={{ width: progress.percent + '%' }} />
+                              </div>
+                              <div className="flex justify-between text-sm text-slate-700">
+                                <span>{progress.label}</span>
+                                <span className="font-semibold tabular-nums">{progress.percent}%</span>
+                              </div>
+                              <p className="text-xs text-slate-500">
+                                Upload progress is exact; the transcription part is an estimate based on the recording length.
+                              </p>
+                            </div>
+                          )}
                         </div>
                         <details className="mt-4 rounded-lg border border-slate-200 bg-white p-3">
                           <summary className="cursor-pointer text-sm font-semibold text-slate-700">

@@ -46,6 +46,9 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
   })
 
   const [file, setFile] = useState<File | null>(null)
+  const [autoRecording, setAutoRecording] = useState<File | null>(null)
+  const [autoAuthorized, setAutoAuthorized] = useState(false)
+  const [autoPublish, setAutoPublish] = useState(false)
   const [videoUrl, setVideoUrl] = useState('')
 
   const [transcriptionForm, setTranscriptionForm] = useState<Record<number, {
@@ -120,6 +123,14 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
       toast.warning('Confirm that the parish is authorized to send this recording to the external AI provider.')
       return
     }
+    await runTranscription(massId, recording, 'manual')
+  }
+
+  /** Sends one recording to the cloud transcriber with the progress bar.
+   * manual: fills the review form. auto: also saves the result (private draft,
+   * or published when the Super Admin chose that when adding the Homily). */
+  const runTranscription = async (massId: number, recording: File,
+    mode: 'manual' | 'auto-draft' | 'auto-publish') => {
     if (cloudBusy !== null) return
     setCloudBusy(massId)
     setProgress({ massId, stage: 'uploading', percent: 0, label: 'Preparing recording…' })
@@ -141,14 +152,24 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
         return
       }
       const transcriptText = result.transcriptText
-      setTranscriptionForm(prev => ({
-        ...prev,
-        [massId]: {
-          transcriptText,
-          summaryText: typeof result.summaryText === 'string' && result.summaryText.trim()
-            ? result.summaryText : '',
-        },
-      }))
+      const summaryText = typeof result.summaryText === 'string' && result.summaryText.trim()
+        ? result.summaryText : ''
+      setTranscriptionForm(prev => ({ ...prev, [massId]: { transcriptText, summaryText } }))
+      if (mode !== 'manual') {
+        const saved = await fetch(`/api/backend/api/masses/${massId}/transcription`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ transcriptText, summaryText, draft: mode === 'auto-draft' }),
+        })
+        const savedData = await saved.json().catch(() => ({}))
+        if (!saved.ok) {
+          toast.error((savedData.error || 'The transcript could not be saved') + ' It is still in the form below; review and save it.')
+          return
+        }
+        await loadMasses()
+        if (mode === 'auto-publish') toast.success('Homily transcribed and published automatically.')
+        else toast.success('Homily transcribed automatically. It stays private until you review and save it.')
+        return
+      }
       if (result.summaryGenerated) {
         toast.success('Cloud transcript and AI summary prepared. Review both before saving.')
       } else {
@@ -222,6 +243,14 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
         toast.warning('Choose a YouTube link OR a file, not both.')
         return
       }
+      if (autoRecording && autoRecording.size > 23 * 1024 * 1024) {
+        toast.warning('The recording for automatic transcription must be smaller than 23 MB.')
+        return
+      }
+      if (autoRecording && !autoAuthorized) {
+        toast.warning('Tick the authorization box to transcribe the recording automatically.')
+        return
+      }
       if (videoUrl.trim()) formData.append('videoUrl', videoUrl.trim())
       if (file) formData.append('file', file)
 
@@ -238,6 +267,10 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
       }
 
       toast.success('Homily record added successfully.')
+      const newId = Number(data?.mass?.id)
+      // Automatic transcription: the separate recording, or the uploaded file when small enough.
+      const forTranscript = autoRecording || (file && file.size <= 23 * 1024 * 1024 ? file : null)
+      const startAuto = Boolean(forTranscript && autoAuthorized && Number.isSafeInteger(newId) && newId > 0)
 
       setForm({
         title: '',
@@ -250,8 +283,14 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
 
       setFile(null)
       setVideoUrl('')
+      setAutoRecording(null)
       setShowForm(false)
       await loadMasses()
+      if (startAuto && forTranscript) {
+        setExpanded(newId)
+        toast.info('Transcribing the Homily automatically. Keep this page open.')
+        await runTranscription(newId, forTranscript, autoPublish ? 'auto-publish' : 'auto-draft')
+      }
     } catch (err) {
       console.warn('Create mass error:', err)
       toast.error('Failed to create mass record.')
@@ -500,6 +539,26 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
                 className={inputCls}
               />
             </div>
+            <fieldset className="md:col-span-3 space-y-2 rounded-lg border border-emerald-200 bg-white p-3">
+              <legend className="px-1 text-sm font-semibold text-emerald-950">Automatic transcription</legend>
+              <label className="block text-sm text-slate-800">
+                Homily recording to transcribe (MP3, M4A, WAV or MP4, under 23 MB)
+                <input type="file" accept=".mp3,.m4a,.wav,.mp4,.ogg,.webm,.flac,audio/*,video/mp4"
+                  onChange={e => setAutoRecording(e.target.files?.[0] || null)} className="mt-1 block w-full text-base" />
+              </label>
+              <p className="text-xs text-slate-600">
+                With a YouTube link, add the audio here. If you uploaded a file above under 23 MB, it is used automatically.
+              </p>
+              <label className="flex items-start gap-2 text-sm text-slate-800">
+                <input type="checkbox" className="mt-1" checked={autoAuthorized} onChange={e => setAutoAuthorized(e.target.checked)} />
+                <span>Transcribe automatically after saving. The parish is authorized to send this recording to an external AI provider.</span>
+              </label>
+              <label className="flex items-start gap-2 text-sm text-slate-800">
+                <input type="checkbox" className="mt-1" checked={autoPublish} disabled={!autoAuthorized}
+                  onChange={e => setAutoPublish(e.target.checked)} />
+                <span>Publish the transcript right away without my review (not recommended: AI can mishear names and verses).</span>
+              </label>
+            </fieldset>
           </div>
 
           <div className="flex gap-3 mt-4">

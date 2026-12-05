@@ -1,3 +1,4 @@
+import {autoAnnounce} from '@/lib/announcementAlerts'
 import { NextRequest,NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUser } from '@/lib/auth'
@@ -35,6 +36,8 @@ export async function PUT(req:NextRequest,ctx:Context){
       `
       return result
     })
+    // Alerts go out once per parishioner; editing a typo never resends them.
+    if(count)autoAnnounce(id,actor!.email)
     return count?json({updated:true}):json({message:'Announcement not found'},404)
   }catch{return json({message:'Unable to save announcement changes.'},503)}
 }

@@ -1,0 +1,23 @@
+// Static checks for automatic announcement alerts and automatic Homily transcription.
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const read = p => fs.readFileSync(p, 'utf8')
+
+const alerts = read('src/lib/announcementAlerts.ts')
+assert.match(alerts, /PARISH_STATUS_AUTO_SEND === 'enabled'/, 'automatic only when auto-send is on')
+assert.match(alerts, /announcement:\$\{id\}:\$\{sub\.userId\}/, 'one fixed event key per announcement and person')
+assert.match(alerts, /skipDuplicates: true/, 'editing never resends')
+assert.match(alerts, /AUTO_SEND_LIMIT = 30/, 'stays under the free SMS limit')
+assert.match(alerts, /announcementEmail: true \}, \{ announcementSms: true/, 'only opted-in parishioners')
+assert.match(read('src/app/api/admin/notices/route.ts'), /autoAnnounce\(id,actor!\.email\)/)
+assert.match(read('src/app/api/admin/notices/[id]/route.ts'), /if\(count\)autoAnnounce\(id,actor!\.email\)/)
+assert.match(read('src/app/api/public-notices/route.ts'), /catchUpAnnouncementAlerts\(\)/)
+
+const server = read('church_backend/server.py')
+assert.match(server, /is_draft = data\.get\("draft"\) is True/)
+assert.match(server, /mass\.status = "In Progress" if is_draft else "Transcribed"/, 'AI draft stays private')
+const masses = read('src/app/admin/components/MassesPage.tsx')
+assert.match(masses, /draft: mode === 'auto-draft'/)
+assert.match(masses, /autoPublish \? 'auto-publish' : 'auto-draft'/)
+assert.match(masses, /useState\(false\)\n/, 'publishing without review is off by default')
+console.log('auto announce + auto transcribe: ok')

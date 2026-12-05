@@ -1,4 +1,5 @@
 import { NextRequest,NextResponse } from 'next/server'
+import { autoAnnounce,catchUpAnnouncementAlerts } from '@/lib/announcementAlerts'
 import { prisma } from '@/lib/prisma'
 import { getCurrentUser } from '@/lib/auth'
 import { isSupervisor } from '@/lib/portalConfig'
@@ -29,6 +30,7 @@ export async function GET(){
       FROM parish_private.announcement_media
       WHERE announcement_id=ANY(${ids}::integer[])
       ORDER BY sort_order,id`: []
+    catchUpAnnouncementAlerts()
     return json({notices:formatNotices(rows,media),storageReady:studioConfigured()})
   }catch{return json({message:'Notice studio is unavailable. Apply its reviewed database migration first.'},503)}
 }
@@ -55,6 +57,8 @@ export async function POST(req:NextRequest){
       `
       return row.id
     })
+    // Opted-in parishioners are alerted automatically once it is published.
+    autoAnnounce(id,actor!.email)
     return json({created:true,id},201)
   }catch{return json({message:'Could not create announcement. Check the notice studio migration.'},503)}
 }

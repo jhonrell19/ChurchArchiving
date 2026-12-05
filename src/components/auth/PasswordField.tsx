@@ -2,11 +2,16 @@
 
 import { useId, useState } from 'react'
 import type { InputHTMLAttributes } from 'react'
-import { validatePassword } from '@/lib/validation'
+import { validatePassword, validateStaffPassword } from '@/lib/validation'
 
-type Props = InputHTMLAttributes<HTMLInputElement> & { label: string; guidance?: boolean; match?: string }
+type Props = InputHTMLAttributes<HTMLInputElement> & {
+  label: string; guidance?: boolean; match?: string
+  /** 'staff' keeps the stricter Staff rule; default is the parishioner rule. */
+  policy?: 'parishioner' | 'staff'
+  context?: { email?: string; names?: string[] }
+}
 
-export default function PasswordField({ label, guidance, match, id, ...input }: Props) {
+export default function PasswordField({ label, guidance, match, id, policy = 'parishioner', context, ...input }: Props) {
   const generated = useId()
   const field = id || generated
   const [visible, setVisible] = useState(false)
@@ -14,8 +19,8 @@ export default function PasswordField({ label, guidance, match, id, ...input }: 
   const value = String(input.value || '')
   const [touched, setTouched] = useState(false)
   const mismatch = match !== undefined && value !== match && (value.length > 0 || touched)
-  const missing = guidance ? validatePassword(value) : []
-  const level = !value ? 0 : !missing.length ? 3 : missing.length <= 2 ? 2 : 1
+  const missing = guidance ? (policy === 'staff' ? validateStaffPassword(value) : validatePassword(value, context)) : []
+  const level = !value ? 0 : !missing.length ? 3 : (policy === 'staff' ? missing.length <= 2 : value.length >= 6) ? 2 : 1
   return <div className="relative min-w-0">
     <label htmlFor={field}>{label}</label>
     <div className="relative">
@@ -37,7 +42,7 @@ export default function PasswordField({ label, guidance, match, id, ...input }: 
       </div>
       {value && <small aria-live="polite">{['','Weak','Almost there','Meets requirements'][level]}</small>}
       {focused && <div id={field + '-rules'} className="absolute z-20 mt-1 w-full rounded-lg border bg-white p-3 text-sm text-slate-900 shadow-lg">
-        {missing.length ? 'Still needed: ' + missing.join(', ') + '.' : 'All password requirements met.'}
+        {missing.length ? 'Still needed: ' + missing.join(', ') + '.' : policy === 'staff' ? 'All password requirements met.' : 'Good. A short phrase you can remember works well, e.g. three words.'}
       </div>}
     </div>}
   </div>

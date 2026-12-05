@@ -81,7 +81,7 @@ function ResetPasswordForm() {
 
         <form onSubmit={submit} className="space-y-5">
           <div>
-            <PasswordField label="New Password" autoComplete="new-password" guidance minLength={12}
+            <PasswordField label="New Password" autoComplete="new-password" guidance minLength={10}
               required
               value={newPassword}
               onChange={e => setNewPassword(e.target.value)}

@@ -3,7 +3,8 @@ import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
 import { hashAccountToken } from '@/lib/accountTokens'
-import { validatePassword } from '@/lib/validation'
+import { validatePassword, validateStaffPassword } from '@/lib/validation'
+import { BREACHED_MESSAGE, passwordIsBreached } from '@/lib/breachedPassword'
 
 export async function POST(req: Request) {
   try {
@@ -13,14 +14,6 @@ export async function POST(req: Request) {
 
     if (!token || !newPassword) {
       return NextResponse.json({ message: 'Token and new password are required.' }, { status: 400 })
-    }
-
-    const passwordErrors = validatePassword(newPassword)
-    if (passwordErrors.length) {
-      return NextResponse.json(
-        { message: `Password must contain ${passwordErrors.join(', ')}.` },
-        { status: 400 }
-      )
     }
 
     const record = await prisma.passwordResetToken.findUnique({
@@ -34,6 +27,12 @@ export async function POST(req: Request) {
 
     const user = await prisma.user.findUnique({ where: { id: record.userId }, select: { role: true, membershipStatus: true, accountEnabled: true } })
     if (!user || !user.accountEnabled || supervisorProvisioned(user)) return NextResponse.json({ message: 'Account unavailable.' }, { status: 403 })
+    const passwordErrors = user.role === 'USER' ? validatePassword(newPassword) : validateStaffPassword(newPassword)
+    if (passwordErrors.length) {
+      return NextResponse.json({ message: `Password needs ${passwordErrors.join(', ')}.` }, { status: 400 })
+    }
+    if (Buffer.byteLength(newPassword) > 72) return NextResponse.json({ message: 'Use at most 72 bytes.' }, { status: 400 })
+    if (await passwordIsBreached(newPassword)) return NextResponse.json({ message: BREACHED_MESSAGE }, { status: 400 })
     const hashedPassword = await bcrypt.hash(newPassword, 12)
     await prisma.$transaction([
       prisma.user.update({ where: { id: record.userId }, data: { password: hashedPassword, ...(user.role === 'STAFF' ? { emailVerified: true } : {}) } }),

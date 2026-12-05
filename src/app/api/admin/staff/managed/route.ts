@@ -5,7 +5,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { isSupervisor } from '@/lib/portalConfig'
 import { prisma } from '@/lib/prisma'
 import { STAFF_PROVISIONED } from '@/lib/staffProvisioning'
-import { EMAIL_RE, normalizeEmail, validatePassword } from '@/lib/validation'
+import { EMAIL_RE, normalizeEmail, validateStaffPassword } from '@/lib/validation'
 import { isValidPersonName } from '@/lib/fieldInput'
 
 const reply = (message: string, status: number) => NextResponse.json({ message }, { status })
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
     if (!EMAIL_RE.test(email) || email.length > 254) return reply('Enter a valid staff login email.', 400)
     if (typeof body.password !== 'string' || Buffer.byteLength(body.password) > 72)
       return reply('Enter a password of up to 72 bytes.', 400)
-    const errors = validatePassword(body.password)
+    const errors = validateStaffPassword(body.password)
     if (errors.length) return reply('Password must contain ' + errors.join(', ') + '.', 400)
     password = await bcrypt.hash(body.password, 12)
   }

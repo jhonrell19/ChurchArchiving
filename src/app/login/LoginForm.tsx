@@ -54,7 +54,7 @@ export default function LoginForm() {
 
       if (data.evidenceRequired) { window.location.assign('/verification'); return }
       if (!response.ok) {
-        if (data.verificationRequired) {
+        if (data.verificationRequired && form.email.includes('@')) {
           setVerificationEmail(
             form.email.trim().toLowerCase()
           )
@@ -173,15 +173,15 @@ export default function LoginForm() {
         >
           <div>
             <label htmlFor="login-email" className="block text-navy-mid mb-2 text-sm font-semibold">
-              Email Address
+              Email or verified mobile number
             </label>
             <input
-              type="email"
+              type="text" inputMode="email"
               id="login-email" name="email"
               value={form.email}
               onChange={change}
-              placeholder="your@email.com"
-              autoComplete="email"
+              placeholder="your@email.com or 09XX XXX XXXX"
+              autoComplete="username"
               required
               className={inputClass}
             />

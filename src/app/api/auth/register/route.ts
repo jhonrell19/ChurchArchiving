@@ -11,6 +11,7 @@ import {
 } from '@/lib/email'
 import { prisma } from '@/lib/prisma'
 import { authEmailAllowed } from '@/lib/authEmailLimit'
+import { BREACHED_MESSAGE, passwordIsBreached } from '@/lib/breachedPassword'
 import {
   EMAIL_RE,
   NAME_RE,
@@ -104,12 +105,12 @@ export async function POST(req: Request) {
       )
     }
 
-    const passwordErrors = validatePassword(password)
+    const passwordErrors = validatePassword(password, { email, names: [firstName, surname] })
 
     if (passwordErrors.length) {
       return NextResponse.json(
         {
-          message: `Password must contain ${passwordErrors.join(', ')}.`,
+          message: `Password needs ${passwordErrors.join(', ')}.`,
         },
         { status: 400 }
       )
@@ -133,6 +134,10 @@ export async function POST(req: Request) {
         { message: 'Email is already registered.' },
         { status: 409 }
       )
+    }
+
+    if (await passwordIsBreached(password)) {
+      return NextResponse.json({ message: BREACHED_MESSAGE }, { status: 400 })
     }
 
     if (!authEmailAllowed(email)) {

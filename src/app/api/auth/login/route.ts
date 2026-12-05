@@ -13,7 +13,7 @@ import {
 } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { MFA_PENDING_COOKIE, MFA_PENDING_MAX_AGE, issueStaffMfaChallenge, mfaKeyConfigured } from '@/lib/staffMfa'
-import { normalizeEmail } from '@/lib/validation'
+import { normalizeEmail, normalizePhone, PH_PHONE_RE, toE164PhilippinePhone } from '@/lib/validation'
 import { loginAllowed, loginFailed, loginSucceeded } from '@/lib/loginThrottle'
 
 // bcrypt hash of a random throwaway string (cost 12, same as real accounts),
@@ -24,13 +24,16 @@ const getDummyHash = () => (dummyHash ??= bcrypt.hash(randomBytes(16).toString('
 export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => null)
-    const email = normalizeEmail(body?.email)
+    // Parishioners may sign in with their email or their VERIFIED mobile number.
+    const rawIdentifier = typeof body?.email === 'string' ? body.email.trim() : ''
+    const phoneLogin = !rawIdentifier.includes('@') && PH_PHONE_RE.test(normalizePhone(rawIdentifier))
+    const email = phoneLogin ? 'phone:' + toE164PhilippinePhone(rawIdentifier) : normalizeEmail(rawIdentifier)
     const password =
       typeof body?.password === 'string' ? body.password : ''
 
     if (!email || !password) {
       return NextResponse.json(
-        { message: 'Email and password are required.' },
+        { message: 'Email (or mobile number) and password are required.' },
         { status: 400 }
       )
     }
@@ -40,9 +43,19 @@ export async function POST(req: Request) {
         { status: 429, headers: { 'Retry-After': '900' } })
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email },
-    })
+    let user = null
+    if (phoneLogin) {
+      // Only a number that passed SMS verification, still on the profile, and
+      // belonging to exactly one parishioner account can be used to sign in.
+      const e164 = email.slice('phone:'.length)
+      const matches = await prisma.phoneVerification.findMany({
+        where: { phoneNumber: e164, verifiedAt: { not: null }, user: { is: { role: 'USER', phoneNumber: e164 } } },
+        select: { userId: true }, take: 2,
+      })
+      if (matches.length === 1) user = await prisma.user.findUnique({ where: { id: matches[0].userId } })
+    } else {
+      user = await prisma.user.findUnique({ where: { email } })
+    }
 
     // Compare against a fixed dummy hash when the email is unknown, so the
     // response time does not reveal which emails have accounts.
@@ -50,7 +63,9 @@ export async function POST(req: Request) {
     if (!user || !passwordMatches) {
       loginFailed(email)
       return NextResponse.json(
-        { message: 'Invalid email or password.' },
+        { message: phoneLogin
+            ? 'Invalid mobile number or password. Mobile sign-in works only after your number is verified in My Account; otherwise use your email.'
+            : 'Invalid email or password.' },
         { status: 401 }
       )
     }
@@ -71,7 +86,8 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { message: user.membershipStatus === 'rejected'
             ? 'Your parish membership registration was not approved. Contact the parish office.'
-            : 'Your email is verified, but parish membership approval is still pending.' },
+            : 'Your email is verified. The parish office still needs to approve your membership; you will get an email when it is approved.',
+          approvalPending: user.membershipStatus !== 'rejected' },
         { status: 403, headers: { 'Cache-Control': 'no-store' } }
       )
     }

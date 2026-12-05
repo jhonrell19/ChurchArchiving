@@ -251,12 +251,12 @@ export default function AnnouncementsPage(){
       <aside className="grid items-start gap-5 md:grid-cols-2">
         <section className="role-card">
           <h3 className="role-subtitle">Notification delivery</h3>
-          <p className="my-3 text-sm text-slate-600">Only parishioners who explicitly enabled announcement alerts may receive them. Delivery uses your existing Resend/Gmail and txtBee configuration.</p>
+          <p className="my-3 text-sm text-slate-600"><strong>Automatic:</strong> when an announcement is published (today or on its start date), parishioners who opted in get an SMS or email by themselves — each person once, even if you edit it later. Up to 30 alerts are sent at a time to stay within the free SMS limit.</p>
           <p className="text-lg font-bold">{pending===null?'Outbox not enabled':pending+' queued recipient(s)'}</p>
           <ol className="mt-2 list-decimal pl-5 text-sm text-slate-700">
-            <li>Open a published announcement from the list below (Edit and manage files).</li>
-            <li>Queue its alerts for parishioners who opted in.</li>
-            <li>Send them, 5 at a time.</li>
+            <li>Only if something stays queued: open the announcement below.</li>
+            <li>Queue its alerts again (nobody gets a duplicate).</li>
+            <li>Send the rest, 5 at a time.</li>
           </ol>
           {selectedNotice && <button type="button" className="portal-secondary-btn mt-3 w-full" onClick={()=>void queueAnnouncement(selectedNotice)}
             disabled={busy||prettyStatus(selectedNotice)!=='Published'}>

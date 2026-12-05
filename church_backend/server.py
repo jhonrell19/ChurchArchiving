@@ -4303,19 +4303,17 @@ def api_update_mass_transcription(mass_id):
 
         mass.summary_text = summary_text
 
-        mass.status = "Transcribed"
-
-
-
-
-
-
+        # An automatic AI draft stays private ("In Progress") until a Super Admin
+        # reviews it and saves without draft, which publishes it ("Transcribed").
+        is_draft = data.get("draft") is True
+        mass.status = "In Progress" if is_draft else "Transcribed"
 
         log = AuditLog(
 
             user=g.user_email or "Admin",
 
-            action=f"Added transcription and summary for mass #{mass.id}",
+            action=(f"Saved automatic AI transcript draft for mass #{mass.id}" if is_draft
+                    else f"Added transcription and summary for mass #{mass.id}"),
 
             document_id=None
 

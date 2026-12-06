@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import GoogleAuthButton from '@/components/auth/GoogleAuthButton'
 import MemberDetailsFields from '@/components/auth/MemberDetailsFields'
+import RegistrationSteps, { type RegistrationStep } from '@/components/auth/RegistrationSteps'
 import { EMPTY_MEMBER_DETAILS, firstDetailError, validateMemberDetails, type MemberDetails } from '@/lib/memberDetails'
 import { EMAIL_RE, validatePassword } from '@/lib/validation'
 
@@ -22,6 +23,7 @@ export default function HomepageAuth() {
   const [message, setMessage] = useState('')
   const [isError, setIsError] = useState(false)
   const [verificationEmail, setVerificationEmail] = useState('')
+  const [step, setStep] = useState<RegistrationStep | null>(null)
   const [policyVersion, setPolicyVersion] = useState<string | undefined>()
   const [consent, setConsent] = useState(false)
   const [login, setLogin] = useState({ email: '', password: '' })
@@ -56,7 +58,7 @@ export default function HomepageAuth() {
   async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    setBusy(true); inform('', false); setVerificationEmail('')
+    setBusy(true); inform('', false); setVerificationEmail(''); setStep(null)
     try {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
@@ -66,7 +68,9 @@ export default function HomepageAuth() {
       const data = await response.json().catch(() => ({}))
       if (data.evidenceRequired) { window.location.assign('/verification'); return }
       if (!response.ok) {
-        if (data.verificationRequired) setVerificationEmail(login.email.trim().toLowerCase())
+        if (data.verificationRequired && login.email.includes('@')) setVerificationEmail(login.email.trim().toLowerCase())
+        if (data.verificationRequired) setStep('verify-email')
+        if (data.approvalPending) setStep('approval')
         inform(data.message || 'Sign-in failed. Please check your details.')
         return
       }
@@ -96,7 +100,7 @@ export default function HomepageAuth() {
       inform('Enter an 11-digit Philippine mobile number starting with 09, or leave it blank.'); return
     }
     if (!EMAIL_RE.test(register.email.trim())) { inform('Enter a valid email address, like name@gmail.com.'); return }
-    const missing = validatePassword(register.password)
+    const missing = validatePassword(register.password, { email: register.email, names: [register.firstName, register.surname] })
     if (missing.length) { inform('Password still needs ' + missing.join(', ') + '.'); return }
     const checked = validateMemberDetails(details)
     if (!checked.ok) { setDetailErrors(checked.errors); inform(firstDetailError(checked.errors)); return }
@@ -115,6 +119,7 @@ export default function HomepageAuth() {
         inform(data.message || 'Could not create an account.'); return
       }
       setVerificationEmail(register.email.trim().toLowerCase())
+      setStep(data.verificationRequired === false ? 'approval' : 'verify-email')
       inform([data.message || 'Account created.', data.phoneStatusNote].filter(Boolean).join(' '), false)
       if (!data.verificationRequired) changeMode('login')
     } catch {
@@ -147,9 +152,10 @@ export default function HomepageAuth() {
       <button type="button" aria-pressed={mode === 'register'} onClick={() => changeMode('register')}>Register</button>
     </div>
     {message && <p className={'portal-auth-message ' + (isError ? 'is-error' : 'is-success')} role={isError ? 'alert' : 'status'}>{message}</p>}
+    {step && <RegistrationSteps current={step}/>}
     {mode === 'login' ? <form onSubmit={signIn} className="portal-auth-form">
-      <label htmlFor="portal-login-email">Email address
-        <input className={fieldClass} id="portal-login-email" type="email" required autoComplete="email" placeholder="your@email.com"
+      <label htmlFor="portal-login-email">Email or verified mobile number
+        <input className={fieldClass} id="portal-login-email" type="text" inputMode="email" required autoComplete="username" placeholder="your@email.com or 09XX XXX XXXX"
           value={login.email} onChange={event => setLogin(p => ({...p,email:event.target.value}))}/>
       </label>
       <PasswordField label="Password" className={fieldClass} id="portal-login-password" required autoComplete="current-password"
@@ -180,10 +186,10 @@ export default function HomepageAuth() {
         <input className={fieldClass} id="portal-register-email" type="email" required autoComplete="email" value={register.email} onChange={e=>setRegister(p=>({...p,email:e.target.value}))}/>
       </label>
       <div className="portal-auth-name-grid">
-        <PasswordField label="Password *" guidance className={fieldClass} id="portal-register-password" required minLength={12} autoComplete="new-password" value={register.password} onChange={e=>setRegister(p=>({...p,password:e.target.value}))}/>
-        <PasswordField label="Confirm password *" match={register.password} className={fieldClass} id="portal-register-confirm" required minLength={12} autoComplete="new-password" value={register.confirmPassword} onChange={e=>setRegister(p=>({...p,confirmPassword:e.target.value}))}/>
+        <PasswordField label="Password *" guidance context={{ email: register.email, names: [register.firstName, register.surname] }} className={fieldClass} id="portal-register-password" required minLength={10} autoComplete="new-password" value={register.password} onChange={e=>setRegister(p=>({...p,password:e.target.value}))}/>
+        <PasswordField label="Confirm password *" match={register.password} className={fieldClass} id="portal-register-confirm" required minLength={10} autoComplete="new-password" value={register.confirmPassword} onChange={e=>setRegister(p=>({...p,confirmPassword:e.target.value}))}/>
       </div>
-      <p className="portal-form-help">Use at least 12 characters with an uppercase letter, a lowercase letter, a number and a symbol.</p>
+      <p className="portal-form-help">Use at least 10 characters. An easy-to-remember phrase works well, like <em>sampaguita tuwing linggo</em>. Avoid your name and common passwords.</p>
       <label className="portal-consent"><input type="checkbox" required checked={consent} onChange={e=>setConsent(e.target.checked)}/>
         <span>I agree to the use of my information for parish membership review. <Link href="/privacy" target="_blank" rel="noopener noreferrer">Read the Privacy Notice.</Link></span>
       </label>

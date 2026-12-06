@@ -27,3 +27,24 @@ export function loginFailed(email: string) {
 }
 
 export function loginSucceeded(email: string) { attempts.delete(keyOf(email)) }
+
+// Staff authenticator codes: a fresh password sign-in starts a new 5-try
+// challenge, so the limit must also hold per ACCOUNT across challenges.
+const MFA_MAX_FAILURES = 10
+const mfaKey = (userId: number) => createHash('sha256').update('mfa:' + userId).digest('hex')
+
+export function mfaAllowed(userId: number) {
+  const entry = attempts.get(mfaKey(userId))
+  if (!entry) return true
+  if (entry.until <= Date.now()) { attempts.delete(mfaKey(userId)); return true }
+  return entry.count < MFA_MAX_FAILURES
+}
+
+export function mfaFailed(userId: number) {
+  const key = mfaKey(userId)
+  const entry = attempts.get(key)
+  if (!entry || entry.until <= Date.now()) attempts.set(key, { count: 1, until: Date.now() + WINDOW_MS })
+  else entry.count++
+}
+
+export function mfaSucceeded(userId: number) { attempts.delete(mfaKey(userId)) }

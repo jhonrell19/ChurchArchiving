@@ -92,7 +92,7 @@ export default function StaffAccounts() {
               className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 text-base"/>
           </label>)}
         </div>
-        <PasswordField label="Staff password" guidance required autoComplete="new-password" minLength={12}
+        <PasswordField label="Staff password" guidance policy="staff" required autoComplete="new-password" minLength={12}
           className="block min-h-11 w-full rounded border px-3" value={form.password}
           onChange={e => setForm({ ...form, password: e.target.value })}/>
         <button disabled={busy} className="mt-4 rounded-lg bg-navy px-5 py-3 text-white disabled:opacity-50">Create staff account</button>
@@ -137,7 +137,7 @@ export default function StaffAccounts() {
                   <input type="email" required value={details.email} className="block min-h-11 w-full rounded border bg-white px-3"
                     onChange={e => setDetails({ ...details, email: e.target.value })}/>
                 </label>
-                <PasswordField label="New password" guidance required autoComplete="new-password" minLength={12}
+                <PasswordField label="New password" guidance policy="staff" required autoComplete="new-password" minLength={12}
                   className="block min-h-11 w-full rounded border bg-white px-3" value={details.password}
                   onChange={e => setDetails({ ...details, password: e.target.value })}/>
                 <p>Use at least 12 characters, including uppercase, lowercase, a number and a symbol.</p>

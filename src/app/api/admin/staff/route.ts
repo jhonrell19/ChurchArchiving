@@ -6,7 +6,7 @@ import { getCurrentUser } from '@/lib/auth'
 import { isSupervisor } from '@/lib/portalConfig'
 import { createPasswordResetToken } from '@/lib/accountTokens'
 import { appBaseUrl, isTransactionalEmailConfigured, sendTransactionalEmail } from '@/lib/email'
-import { EMAIL_RE, normalizeEmail, validatePassword } from '@/lib/validation'
+import { EMAIL_RE, normalizeEmail, validateStaffPassword } from '@/lib/validation'
 import { isValidPersonName } from '@/lib/fieldInput'
 
 const respond = (value: object, status = 200) =>
@@ -112,7 +112,7 @@ export async function PATCH(req: NextRequest) {
     if (typeof body.password !== 'string' || Buffer.byteLength(body.password) > 72) {
       return respond({ message: 'Enter a password of up to 72 bytes.' }, 400)
     }
-    const errors = validatePassword(body.password)
+    const errors = validateStaffPassword(body.password)
     if (errors.length) return respond({ message: 'Password must contain ' + errors.join(', ') + '.' }, 400)
   }
   if (!nameChange && !passwordChange && (body.action !== undefined || typeof enabled !== 'boolean')) {

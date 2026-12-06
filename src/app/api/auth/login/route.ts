@@ -14,7 +14,7 @@ import {
 import { prisma } from '@/lib/prisma'
 import { MFA_PENDING_COOKIE, MFA_PENDING_MAX_AGE, issueStaffMfaChallenge, mfaKeyConfigured } from '@/lib/staffMfa'
 import { normalizeEmail, normalizePhone, PH_PHONE_RE, toE164PhilippinePhone } from '@/lib/validation'
-import { loginAllowed, loginFailed, loginSucceeded } from '@/lib/loginThrottle'
+import { loginAllowed, loginFailed, loginSucceeded, mfaAllowed } from '@/lib/loginThrottle'
 
 // bcrypt hash of a random throwaway string (cost 12, same as real accounts),
 // made once per server start.
@@ -96,6 +96,10 @@ export async function POST(req: Request) {
     if (user.role !== 'USER') {
       if (!mfaKeyConfigured()) {
         return NextResponse.json({ message: 'Staff MFA is not configured on this server. Contact the system administrator.' }, { status: 503 })
+      }
+      if (!mfaAllowed(user.id)) {
+        return NextResponse.json({ message: 'Too many incorrect authenticator codes. Try again in 15 minutes.' },
+          { status: 429, headers: { 'Retry-After': '900' } })
       }
       const pendingToken = await issueStaffMfaChallenge(user.id)
       loginSucceeded(email)

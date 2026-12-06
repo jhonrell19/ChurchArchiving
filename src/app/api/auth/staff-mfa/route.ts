@@ -8,6 +8,7 @@ import {
   findValidStaffChallenge, generateTotpSecret, hashMfaRecoveryCode,
   isRecoveryCode, matchingTotpStep, normalizeRecoveryCode,
 } from '@/lib/staffMfa'
+import { mfaAllowed, mfaFailed, mfaSucceeded } from '@/lib/loginThrottle'
 
 const headers = { 'Cache-Control': 'no-store' }
 const json = (data: object, status = 200) => NextResponse.json(data, { status, headers })
@@ -48,7 +49,10 @@ export async function POST(req: Request) {
   if (action !== 'verify') return json({ message: 'Invalid MFA operation.' }, 400)
   const code = typeof data?.code === 'string' ? data.code.trim() : ''
   if (!/^\d{6}$/.test(code) && !isRecoveryCode(code)) return json({ message: 'Enter your six-digit code or a recovery code.' }, 400)
+  if (!mfaAllowed(challenge.userId))
+    return json({ message: 'Too many incorrect codes for this account. Try again in 15 minutes.' }, 429)
   // Count each submitted code BEFORE verifying it. A pending password session has only five tries.
+  mfaFailed(challenge.userId) // cleared below on success
   const counted = await prisma.staffMfaChallenge.updateMany({
     where: { id: challenge.id, attempts: { lt: 5 } }, data: { attempts: { increment: 1 } },
   })
@@ -91,6 +95,7 @@ export async function POST(req: Request) {
     })
   }
 
+  mfaSucceeded(challenge.userId)
   // A normal staff session exists ONLY after successful second-factor verification.
   const session = await createSession(challenge.userId, true)
   await prisma.staffMfaChallenge.deleteMany({ where: { userId: challenge.userId } })

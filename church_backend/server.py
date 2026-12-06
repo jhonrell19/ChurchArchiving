@@ -46,6 +46,7 @@ from archive_matching import find_record
 from ocr_fields import parse_official_form_fields
 from ai_extract import ai_assist, ai_enabled
 import qrph_payments
+from upload_checks import document_matches, recording_matches
 import private_uploads
 from tesseract_runtime import find_tesseract_executable
 
@@ -4081,6 +4082,10 @@ def api_create_mass():
                 return {"error": "Video uploads require private storage on Render. Paste a YouTube link instead."}, 503
             if (file.mimetype or "").lower() not in {"video/mp4", "video/quicktime", "audio/mpeg", "audio/mp4", "audio/wav", "application/octet-stream"}:
                 return {"error": "Use an MP4, MOV, MP3, M4A or WAV recording."}, 415
+            head = file.stream.read(16)
+            file.stream.seek(0)
+            if not recording_matches(os.path.splitext(secure_filename(file.filename or ""))[1], head):
+                return {"error": "The file content is not a real MP4, MOV, MP3, M4A or WAV recording."}, 415
             file.stream.seek(0, os.SEEK_END)
             media_bytes = file.stream.tell()
             file.stream.seek(0)
@@ -5224,6 +5229,14 @@ def _save_cemetery_upload(file, subfolder, prefix):
     allowed = {".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx"}
     if extension not in allowed:
         raise ValueError("Only PDF, image, DOC, and DOCX files are allowed.")
+    # Check the real content, not only the name (e.g. "permit.pdf" that is not a PDF).
+    file.stream.seek(0)
+    data = file.stream.read(25 * 1024 * 1024 + 1)
+    if len(data) > 25 * 1024 * 1024:
+        raise ValueError("Files must be 25 MB or smaller.")
+    if not document_matches(extension, data[:16], data):
+        raise ValueError("The file content does not match its type. Upload a real PDF, JPG, PNG, DOC or DOCX.")
+    file.stream.seek(0)
     relative_folder = f"uploads/cemetery/{subfolder}"
     physical_folder = backend_storage_path(relative_folder)
     os.makedirs(physical_folder, exist_ok=True)

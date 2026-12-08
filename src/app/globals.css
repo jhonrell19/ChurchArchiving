@@ -7,13 +7,13 @@
   --color-navy-lite:  #605351;
   --color-ink:        #34292a;
   --color-gold:       #783645;
-  --color-gold-lt:    #ebd9cd;
-  --color-cream:      #faf7f0;
+  --color-gold-lt:    #ecdfe3;
+  --color-cream:      #f7f6f5;
   --color-txt-lt:     #fffdf8;
   --color-txt-md:     #605351;
 
-  --font-display: Arial, Helvetica, sans-serif;
-  --font-body:    Arial, Helvetica, sans-serif;
+  --font-display: var(--font-serif), Georgia, serif;
+  --font-body:    var(--font-sans), system-ui, sans-serif;
 }
 
 @layer base {
@@ -104,11 +104,11 @@
 
 
 @theme {
-  --color-amber-50:#f3eae0; --color-amber-100:#ebd9cd; --color-amber-200:#d6c6b8; --color-amber-300:#d6c6b8; --color-amber-600:#783645; --color-amber-700:#783645; --color-amber-800:#783645; --color-amber-900:#783645;
-  --color-blue-50:#f3eae0; --color-blue-100:#ebd9cd; --color-blue-200:#d6c6b8; --color-blue-600:#783645; --color-blue-700:#783645; --color-blue-800:#783645; --color-blue-900:#783645;
+  --color-amber-50:#f4eef0; --color-amber-100:#ecdfe3; --color-amber-200:#ddd5d8; --color-amber-300:#ddd5d8; --color-amber-600:#783645; --color-amber-700:#783645; --color-amber-800:#783645; --color-amber-900:#783645;
+  --color-blue-50:#f4eef0; --color-blue-100:#ecdfe3; --color-blue-200:#ddd5d8; --color-blue-600:#783645; --color-blue-700:#783645; --color-blue-800:#783645; --color-blue-900:#783645;
 }
-:root { --paper:#faf7f0; --wine:#783645; --ink:#34292a; --line:#d6c6b8; --muted:#605351; }
-body { color:var(--ink); font: 1.0625rem/1.55 system-ui, sans-serif; }
+:root { --paper:#f7f6f5; --wine:#783645; --ink:#34292a; --line:#ddd5d8; --muted:#605351; }
+body { color:var(--ink); font: 1.0625rem/1.55 var(--font-sans), system-ui, sans-serif; }
 .font-display,.font-body { font-family:inherit; letter-spacing:normal; }
 :focus-visible { outline:3px solid #894565; outline-offset:3px; }
 button:not(:disabled),select { cursor:pointer; }
@@ -118,7 +118,7 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
 :is(.text-\[\#9ab0c4\],.text-\[\#7890a6\],.text-\[\#6b8caa\],.text-\[\#4a6a8a\],.text-\[\#3a5a7a\]) {color:var(--muted)}
 [class*="text-gold/"] {color:#783645}
 :is(.bg-navy,.bg-ink,.bg-navy-mid,.from-navy,.from-navy-mid) :is(.text-gold,[class*="text-gold/"],.text-txt-md),
-:is(.bg-navy,.bg-ink,.bg-navy-mid).text-gold {color:#faf7f0}
+:is(.bg-navy,.bg-ink,.bg-navy-mid).text-gold {color:#f7f6f5}
 .bg-gold.text-navy,.bg-gold.text-ink {color:white}
 .text-slate-400,.text-gray-400 {color:#605351}
 .parish-workspace {padding-top:6rem}
@@ -129,11 +129,11 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
 .brand small {display:block;font-size:.9rem;font-weight:500;color:var(--muted);margin-top:.2rem}
 .desktop-links,.mobile-links {display:flex;gap:.35rem;align-items:center}
 .public-nav a:not(.brand),.menu-switch {padding:.6rem .85rem;border-radius:.5rem;font-weight:600}
-.public-nav a[aria-current=page] {background:#f3eae0}
+.public-nav a[aria-current=page] {background:#f4eef0}
 .desktop-links a:last-child,.menu-switch {border:1px solid var(--line)}
 .menu-switch,.mobile-links {display:none}
 .parish-home {padding-top:clamp(6rem,9vw,8rem);padding-bottom:3rem}
-.welcome {display:grid;grid-template-columns:1fr 1fr;background:#f3eae0;border-radius:1.35rem;overflow:hidden}
+.welcome {display:grid;grid-template-columns:1fr 1fr;background:#f4eef0;border-radius:1.35rem;overflow:hidden}
 .welcome-copy {padding:clamp(1.5rem,4vw,4.5rem);align-self:center}
 .place {font-size:1rem;font-weight:650;color:#605351}
 .welcome h1,.calendar-section h2,.day-card h3 {font-family:Georgia,'Times New Roman',serif;letter-spacing:-.035em;font-weight:500}
@@ -164,7 +164,7 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
 .day-card h3 {font-size:1.8rem;margin:.15rem 0 .8rem}
 .day-card {border-top:4px solid #985444;overflow-wrap:anywhere}
 .day-card article h4 {font-weight:700;font-size:1.15rem}
-.site-footer {background:#f3eae0;color:var(--ink)}
+.site-footer {background:#f4eef0;color:var(--ink)}
 .parish-shell {background:var(--paper)}
 .parish-shell > aside {background:white;border-color:var(--line);max-height:100dvh}
 .parish-shell > aside nav {overflow-y:auto;min-height:0}
@@ -180,16 +180,16 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
  .brand {font-size:1rem}.calendar-key {flex-wrap:wrap}.parish-workspace {overflow-x:auto}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
-.portal-start {margin-bottom:1.5rem;background:#f3eae0;border-radius:1rem;padding:clamp(1rem,3vw,2rem)}
+.portal-start {margin-bottom:1.5rem;background:#f4eef0;border-radius:1rem;padding:clamp(1rem,3vw,2rem)}
 .portal-start h2 {font:500 clamp(2rem,3vw,3rem)/1.15 Georgia,serif;margin-bottom:1rem}
 .portal-actions {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.65rem}
-.portal-actions button {border:1px solid #d6c6b8;border-radius:.6rem;background:white;color:var(--wine);padding:.85rem 1rem;font-weight:650;display:flex;align-items:center;justify-content:space-between;gap:.6rem;text-align:left}
+.portal-actions button {border:1px solid #ddd5d8;border-radius:.6rem;background:white;color:var(--wine);padding:.85rem 1rem;font-weight:650;display:flex;align-items:center;justify-content:space-between;gap:.6rem;text-align:left}
 .portal-actions button:first-child {background:var(--wine);color:white}
 @media(max-width:1023px){.parish-shell aside.-translate-x-full {visibility:hidden}}
 @media(min-width:1024px){.parish-shell>aside {position:sticky;top:0;align-self:flex-start;height:100dvh;flex-shrink:0}}
 
 /* Parish bulletin: paper surfaces, oxblood lettering and architectural arches. */
-.public-nav {border-top:4px solid var(--wine);background:#fffcf7}
+.public-nav {border-top:4px solid var(--wine);background:#ffffff}
 .parish-home {max-width:96rem;padding-inline:clamp(1rem,5vw,5rem)}
 .welcome {background:transparent;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(1rem,4vw,5rem);align-items:center;border-radius:0;padding-block:1.1rem}
 .welcome-copy {padding:clamp(.5rem,2.4vw,2.5rem) 0}
@@ -205,13 +205,13 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
 #parish-calendar {scroll-margin-top:6rem}
 .calendar-section {margin:1.85rem 0}.month-card,.day-card {border-radius:.45rem}
 .day-card {background:#f5ebe3;border-top-color:#995f4e}
-.site-footer {border-top:3px double #a77868}
+.site-footer {border-top:3px double #c9b3ba}
 .parish-shell {background:#f8f4ec}
 .parish-shell>aside {background:#fbf6ee;border-right:1px solid #d9c8b9}
 .parish-shell>aside>div:first-child {background:#f1e6db;border-bottom:3px double #c9ab99}
 .parish-shell>aside nav button.bg-amber-50 {background:#703440;color:white}
 .parish-shell>aside nav button.bg-amber-50 i {color:white}
-.parish-shell header {background:#fffcf7;border-top:3px solid #854454}
+.parish-shell header {background:#ffffff;border-top:3px solid #854454}
 .parish-shell header h1,.parish-shell header h2 {font-family:Georgia,serif}
 .parish-shell main {width:100%;padding:clamp(.8rem,2.3vw,2.4rem)}
 .office-mast,.portal-start {background:#f1e6db;border-block:3px double #c6a99b;border-radius:0;padding:clamp(1rem,2.2vw,2.1rem);margin:0 0 1.1rem}
@@ -223,7 +223,7 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
 .metric-link::after {content:'↗';position:absolute;right:.7rem;bottom:.45rem;color:#89584e}
 .metric-link:hover,.parish-directory a:hover,.office-links :is(button,a):hover,.portal-actions button:hover {background:#f0dfd4;color:#612e39}
 .site-editor {max-width:82rem}
-.site-editor fieldset {margin:1rem 0;padding:1rem;border:1px solid var(--line);background:#fffcf7}
+.site-editor fieldset {margin:1rem 0;padding:1rem;border:1px solid var(--line);background:#ffffff}
 .site-editor legend {padding:0 .4rem;font:600 1.4rem Georgia,serif}
 .site-editor label {display:grid;gap:.3rem;min-width:0;margin-bottom:.8rem;font-weight:600}
 .site-editor :is(input,select,textarea) {background:white;padding:.55rem;border:1px solid #967f73;border-radius:.25rem;width:100%;color:var(--ink)}
@@ -233,7 +233,7 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
 @media(min-width:1024px){.parish-shell>aside {width:clamp(14rem,17vw,18rem)}.parish-shell .max-w-lg {max-width:52rem}.parish-workspace:not(.site-editor) {max-width:85rem}}
 @media(max-width:760px){.welcome {grid-template-columns:1fr}.welcome-photo {aspect-ratio:2.35}.parish-directory {grid-template-columns:1fr}.parish-directory a+a {border-left:0;border-top:1px solid var(--line)}.service-edit {grid-template-columns:1fr 1fr}.service-edit label:first-child {grid-column:1/-1}}
 .contact-directory {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;margin-block:1.8rem}
-.contact-directory section,.editor-description {padding:1.2rem;border:1px solid var(--line);background:#fffcf8}
+.contact-directory section,.editor-description {padding:1.2rem;border:1px solid var(--line);background:#ffffff}
 .contact-directory section h2:first-child {margin-top:0}.editor-description {margin-bottom:.65rem}
 .site-editor form>fieldset {border-radius:.35rem}
 
@@ -365,7 +365,7 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
 @starting-style {.workspace-drawer[open] {transform:translateX(-100%)}}
 .workspace-drawer::backdrop {background:#17232d66}
 .drawer-panel {display:flex;flex-direction:column;height:100%;background:white}
-.drawer-panel header,.drawer-panel footer {padding:1rem;border-block:1px solid #e6dbd7}
+.drawer-panel header,.drawer-panel footer {padding:1rem;border-block:1px solid #e4dcdf}
 .drawer-panel header {display:flex;align-items:center;gap:.7rem;background:#f8f4ef}
 .drawer-panel header button {margin-left:auto}
 .drawer-links {overflow:auto;flex:1;padding:.75rem}
@@ -440,3 +440,52 @@ img,video,iframe {max-width:100%}
   .profile-fields div>span:last-child {grid-column:2;margin-top:-.6rem}
   dialog {max-width:calc(100vw - 1rem)}
 }
+
+/* Parish office theme. Wine accent kept; neutral white paper instead of cream;
+   Source Serif 4 headings (parish registers), Atkinson Hyperlegible for reading;
+   borders instead of drop shadows; gold marks keyboard focus. */
+:root {
+  --wine:#783645; --wine-dark:#5a2633; --wine-tint:#f4eaed; --wine-wash:#faf6f7;
+  --ink:#2a2024; --muted:#5e5257; --line:#ddd5d8; --paper:#f7f6f5; --card:#fff;
+  --gold:#b8862b; --alert:#b42318;
+  --portal-accent:var(--wine); --portal-accent-dark:var(--wine-dark);
+  --portal-text:var(--ink); --portal-muted:var(--muted);
+  --portal-border:var(--line); --portal-bg:var(--paper); --portal-card:var(--card);
+}
+body {background:var(--paper)}
+:is(h1,h2) {font-family:var(--font-serif),Georgia,serif;font-weight:600;letter-spacing:-.005em}
+.uppercase {text-transform:none;letter-spacing:normal}
+:focus-visible,.portal-auth-input:focus-visible,.portal-home :is(button,a):focus-visible,
+.portal-workspace-shell :is(button,a,input,select,textarea):focus-visible {outline:3px solid var(--gold);outline-offset:2px}
+
+.public-nav {background:#fff;border-top:3px solid var(--wine)}
+.public-nav a[aria-current=page] {background:var(--wine-tint);color:var(--wine-dark)}
+.site-footer {background:#fff;border-top:1px solid var(--line)}
+
+.portal-home-intro h1 {font-size:clamp(2.2rem,4vw,3.7rem);line-height:1.1;font-weight:600;color:var(--wine-dark);letter-spacing:-.015em}
+.portal-eyebrow {text-transform:none;letter-spacing:0;font-weight:700;font-size:1rem;color:var(--muted)}
+.portal-auth-card,.portal-slideshow,.portal-notices {border-radius:12px;box-shadow:none}
+.portal-auth-head h2,.portal-section-heading h2 {font-weight:600;color:var(--wine-dark)}
+.portal-auth-tabs {background:var(--wine-wash);border:1px solid var(--line);border-radius:10px}
+.portal-auth-tabs button {border-radius:8px}
+.portal-auth-input {border-color:#8f8287;border-radius:8px}
+.portal-primary-btn,.portal-secondary-btn {border-radius:8px}
+.portal-secondary-btn {border-color:#b3a5aa}
+.portal-secondary-btn:hover {background:var(--wine-wash)}
+.portal-slide-caption {background:linear-gradient(transparent,rgba(36,18,24,.82))}
+.portal-slide-controls button {border-radius:8px}
+.portal-notice-list article {background:none;border:0;border-left:3px solid var(--wine);border-radius:0;padding:.55rem 0 .55rem 1rem}
+.portal-notice-list article h3 {font-family:var(--font-serif),Georgia,serif;font-weight:600;font-size:1.2rem}
+
+.portal-workspace-shell .role-nav :is(button,a):hover {background:var(--wine-wash)}
+.portal-workspace-shell .role-nav :is(button[aria-current="page"],a[aria-current="page"]) {background:var(--wine-tint);color:var(--wine-dark);font-weight:700;box-shadow:inset 3px 0 0 var(--wine)}
+.portal-workspace-shell .role-head h1 {font-family:var(--font-serif),Georgia,serif;font-weight:600;font-size:1.3rem;color:var(--wine-dark)}
+.portal-workspace-shell .role-card {border-radius:12px;box-shadow:none}
+.portal-workspace-shell .role-action {border-radius:10px}
+.portal-workspace-shell .role-action:hover {background:var(--wine-wash)}
+.portal-workspace-shell .role-banner {background:none;border:0;border-left:4px solid var(--wine);border-radius:0;padding:.35rem 0 .35rem 1.25rem}
+.portal-workspace-shell .role-banner h2 {font-weight:600;color:var(--wine-dark)}
+.portal-workspace-shell .role-banner p {color:var(--muted)}
+.portal-workspace-shell .role-signout {color:var(--alert);border-color:#e8c9c5}
+.portal-workspace-shell .role-metric strong {font-family:var(--font-serif),Georgia,serif;font-weight:600}
+@media(max-width:640px){.portal-workspace-shell .role-head h1{font-size:1.2rem}}

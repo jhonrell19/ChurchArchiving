@@ -63,7 +63,7 @@ export default function ParishSlideshow({photos}:{photos:string[]}){
             sizes="(max-width: 900px) 100vw, 60vw" className="object-cover"/>}
       <div className="portal-slide-caption">
         <span>{slide.key.startsWith('notice-')?'Parish announcement':'Parish photo'}</span>
-        <strong>{slide.key.startsWith('notice-')?slide.title:'Iglesia Filipina Independiente · Maragondon'}</strong>
+        <strong>{slide.key.startsWith('notice-')?slide.title:'Iglesia Filipina Independiente, Maragondon'}</strong>
       </div>
     </div>
     <div className="portal-slide-controls">

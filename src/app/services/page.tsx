@@ -42,7 +42,7 @@ export default async function ServicesPage() {
           </div>
           <div className="max-w-2xl mx-auto border border-gold/20 rounded-xl overflow-hidden">
             {!services.length && <p className="p-5 text-white">Contact the parish office for current service times.</p>}
-            {services.length > 0 && <table className="w-full table-fixed text-left text-base">
+            {services.length > 0 && <table className="w-full text-left text-base">
               <caption className="sr-only">Weekly parish services</caption>
               <thead><tr>{['Day', 'Time', 'Service'].map(label => <th key={label} scope="col" className="p-2 sm:p-4">{label}</th>)}</tr></thead>
               <tbody>{services.map(({ day, time, tag }, i) => <tr key={i} className="border-t border-gold/20">

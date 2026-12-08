@@ -170,10 +170,10 @@ export default function ProfilePage() {
 
       <div className="bg-white border border-gold/20 rounded-xl p-6 mb-4">
         <div className="flex items-center gap-4 mb-6">
-          <div className="w-16 h-16 rounded-full bg-navy border-2 border-gold/30 flex items-center justify-center">
+          <div className="w-16 h-16 flex-shrink-0 rounded-full bg-navy border-2 border-gold/30 flex items-center justify-center">
             <span className="font-display text-gold text-xl font-semibold">{getInitials(user.fullName)}</span>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="font-display text-navy-mid text-lg font-semibold">{user.fullName}</p>
             <p className="font-body text-[#6b8caa] text-base">
               {formatRole(user.role)} · Member since {new Date(user.createdAt).getFullYear()}
@@ -181,12 +181,12 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <div className="space-y-3 border-t border-gold/10 pt-4">
+        <div className="profile-fields space-y-3 border-t border-gold/10 pt-4">
           {fields.map(({ label, value, icon }) => (
-            <div key={label} className="flex items-start gap-3">
-              <i className={`ti ${icon} text-gold text-[16px] w-5 mt-0.5`} aria-hidden="true" />
-              <span className="font-body text-base text-[#6b8caa] w-20 flex-shrink-0">{label}</span>
-              <span className="font-body text-base text-navy-mid break-words">{value}</span>
+            <div key={label}>
+              <i className={`ti ${icon} text-gold text-[16px] mt-0.5`} aria-hidden="true" />
+              <span className="font-body text-base text-[#6b8caa]">{label}</span>
+              <span className="font-body text-base text-navy-mid min-w-0 [overflow-wrap:anywhere]">{value}</span>
             </div>
           ))}
         </div>

@@ -30,7 +30,7 @@ export default function InternationalPhoneField({ country, phoneNumber, onCountr
         onChange={event => onPhoneChange(phoneCharactersOnly(event.target.value))} autoComplete="tel" inputMode="tel"
         placeholder={country === 'PH' ? '09171234567' : `+${selected?.dial || ''} ...`}
         className={inputClass} />
-      <p className="text-xs text-slate-500">Country-specific number format is checked. SMS ownership verification is not yet enabled.</p>
+      <p className="text-xs text-slate-500">Country-specific number format is checked. You can verify a Philippine mobile number by SMS from My Profile.</p>
     </div>
   )
 }

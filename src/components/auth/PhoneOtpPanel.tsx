@@ -38,7 +38,7 @@ export default function PhoneOtpPanel({ phoneNumber }: { phoneNumber: string | n
       {configured ? <>
         <button type="button" disabled={busy} onClick={() => void action('send')} className="rounded-lg bg-blue-900 text-white px-4 py-2 text-sm disabled:opacity-50">Send SMS code</button>
         {sent && <div className="flex flex-wrap items-center gap-2">
-          <input value={code} onChange={e => setCode(e.target.value.replace(/[^\d]/g,'').slice(0,6))} inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit SMS code" className="border rounded-lg px-3 py-2 text-slate-900" />
+          <input value={code} onChange={e => setCode(e.target.value.replace(/[^\d]/g,'').slice(0,6))} inputMode="numeric" autoComplete="one-time-code" placeholder="6-digit SMS code" className="w-full sm:w-auto border rounded-lg px-3 py-2 text-slate-900" />
           <button type="button" disabled={busy || code.length !== 6} onClick={() => void action('verify')} className="bg-blue-900 text-white rounded-lg px-4 py-2 disabled:opacity-50">Verify number</button>
         </div>}
       </> : <p className="text-xs text-amber-800">SMS verification is unavailable. Your number remains unverified.</p>}

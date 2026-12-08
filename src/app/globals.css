@@ -413,3 +413,30 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
   opacity: .15;
 }
 @media print { .administration-photo::before { display: none; } }
+
+/* Phone layout. Long words (emails, reference numbers, file names) wrap
+   inside their card instead of running off the screen; tables keep their
+   own horizontal scroll. */
+body,.portal-workspace-shell main {overflow-wrap:anywhere}
+table,pre,code,button,.whitespace-nowrap {overflow-wrap:normal}
+:is(input,select,textarea) {max-width:100%;min-width:0}
+img,video,iframe {max-width:100%}
+.profile-fields div {display:grid;grid-template-columns:1.25rem 5.5rem minmax(0,1fr);gap:.75rem;align-items:start}
+@media(max-width:640px){
+  html {-webkit-text-size-adjust:100%;text-size-adjust:100%}
+  .portal-workspace-shell .workspace-bar {gap:.6rem;min-height:3.75rem;padding:.5rem .75rem}
+  .portal-workspace-shell .role-head h1 {font-size:1.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .portal-workspace-shell .workspace-bar>button {flex-shrink:0;padding:.4rem .7rem}
+  .portal-workspace-shell .role-content {padding:.75rem}
+  .role-content :is(.p-6,.p-5,.p-8) {padding:1rem}
+  .role-content :is(.px-6,.px-5,.px-8) {padding-inline:1rem}
+  .role-content :is(.gap-6,.gap-5) {gap:.85rem}
+  .role-content .mb-6 {margin-bottom:1rem}
+  .role-content :is(h2.text-xl,h2.text-2xl) {font-size:1.35rem}
+  /* Rows that put a title beside a button stack when they don't fit. */
+  .role-content .flex.justify-between {flex-wrap:wrap}
+  .profile-fields div {grid-template-columns:1.25rem minmax(0,1fr)}
+  .profile-fields div>span:first-of-type {grid-column:2;font-size:.9rem}
+  .profile-fields div>span:last-child {grid-column:2;margin-top:-.6rem}
+  dialog {max-width:calc(100vw - 1rem)}
+}

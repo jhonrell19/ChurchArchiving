@@ -30,28 +30,23 @@ export default async function ServicesPage() {
         </div>
       </section>
 
-      {/* Schedule */}
-      <section className="bg-navy py-20 px-7">
-        <div className="max-w-5xl mx-auto">
-          <div className="text-center mb-12">
-            <span className="block font-display text-[11px] tracking-[3px] uppercase text-gold/50 mb-2">
-              When We Gather
-            </span>
-            <h2 className="font-display font-semibold text-gold text-2xl mb-4">Weekly Schedule</h2>
-            <div className="gold-divider"><span /><span className="diamond" /><span /></div>
-          </div>
-          <div className="max-w-2xl mx-auto border border-gold/20 rounded-xl overflow-hidden">
-            {!services.length && <p className="p-5 text-white">Contact the parish office for current service times.</p>}
-            {services.length > 0 && <table className="w-full text-left text-base">
+      {/* Schedule: light section so the times are easy to read */}
+      <section className="bg-white py-16 px-5 sm:px-7 border-b border-gold/15">
+        <div className="max-w-2xl mx-auto text-center">
+          <p className="font-body text-txt-md text-base mb-1">When we gather</p>
+          <h2 className="font-display font-semibold text-navy-mid text-3xl mb-8">Weekly Schedule</h2>
+          {!services.length && <p className="text-ink">Contact the parish office for current service times.</p>}
+          {services.length > 0 && <div className="rounded-xl border border-gold/20 overflow-hidden">
+            <table className="w-full text-center text-base text-ink">
               <caption className="sr-only">Weekly parish services</caption>
-              <thead><tr>{['Day', 'Time', 'Service'].map(label => <th key={label} scope="col" className="p-2 sm:p-4">{label}</th>)}</tr></thead>
-              <tbody>{services.map(({ day, time, tag }, i) => <tr key={i} className="border-t border-gold/20">
-                <th scope="row" className="break-words p-2 align-top sm:p-4">{day}</th>
-                <td className="break-words p-2 align-top sm:p-4">{time}</td>
-                <td className="break-words p-2 align-top sm:p-4">{tag.replace(/\bMass\b/g,'Homily')}</td>
+              <thead className="bg-amber-50 text-navy-mid"><tr>{['Day', 'Time', 'Service'].map(label => <th key={label} scope="col" className="px-3 py-3 font-semibold">{label}</th>)}</tr></thead>
+              <tbody>{services.map(({ day, time, tag }, i) => <tr key={i} className="border-t border-gold/15">
+                <th scope="row" className="px-3 py-3 font-semibold">{day}</th>
+                <td className="px-3 py-3 whitespace-nowrap">{time}</td>
+                <td className="px-3 py-3">{tag.replace(/\bMass\b/g,'Homily')}</td>
               </tr>)}</tbody>
-            </table>}
-          </div>
+            </table>
+          </div>}
         </div>
       </section>
 
@@ -59,9 +54,7 @@ export default async function ServicesPage() {
       <section className="py-20 px-7">
         <div className="max-w-5xl mx-auto">
           <div className="text-center mb-12">
-            <span className="block font-display text-[11px] tracking-[3px] uppercase text-navy-mid/45 mb-2">
-              The Sacraments
-            </span>
+            <p className="font-body text-txt-md text-base mb-1">The sacraments</p>
             <h2 className="font-display font-semibold text-navy-mid text-2xl mb-4">
               Sacred Rites of the Church
             </h2>
@@ -93,15 +86,13 @@ export default async function ServicesPage() {
               ['Matrimony service', parishFees.sacramentalServices.matrimony],
               ['Baptismal certificate copy', parishFees.certificateCopies.baptismal],
               ['Confirmation certificate copy', parishFees.certificateCopies.confirmation],
-              ['Cemetery opening permit', parishFees.cemetery.openingPermit],
-              ['Perpetual cemetery dues (per year)', parishFees.cemetery.perpetualDuesPerYear],
             ].map(([label, amount]) => (
               <div key={String(label)} className="flex justify-between gap-2 rounded-lg bg-white border border-amber-100 p-3">
                 <span>{label}</span><strong>₱{Number(amount).toLocaleString('en-PH')}</strong>
               </div>
             ))}
           </div>
-          <p className="mt-4 text-xs text-slate-600">These prices do not authorize a payment on their own. Marriage certificate copies, ownership copies and land agreement copies require separate parish confirmation.</p>
+          <p className="mt-4 text-xs text-slate-600">These prices do not authorize a payment on their own. Marriage and burial certificate copies require separate parish confirmation.</p>
         </div>
       </section>
 

@@ -453,7 +453,7 @@ img,video,iframe {max-width:100%}
   --portal-border:var(--line); --portal-bg:var(--paper); --portal-card:var(--card);
 }
 body {background:var(--paper)}
-:is(h1,h2) {font-family:var(--font-serif),Georgia,serif;font-weight:600;letter-spacing:-.005em}
+:is(h1,h2),:is(h1,h2).font-display {font-family:var(--font-serif),Georgia,serif;font-weight:600;letter-spacing:-.005em}
 .uppercase {text-transform:none;letter-spacing:normal}
 :focus-visible,.portal-auth-input:focus-visible,.portal-home :is(button,a):focus-visible,
 .portal-workspace-shell :is(button,a,input,select,textarea):focus-visible {outline:3px solid var(--gold);outline-offset:2px}

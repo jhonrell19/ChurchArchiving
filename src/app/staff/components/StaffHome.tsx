@@ -30,7 +30,7 @@ export default function StaffHome({ openArchives, openRequests, openDeceased }:{
     <section className="role-banner">
       <p className="portal-eyebrow">Documents and certificates</p>
       <h2>Church Staff workspace</h2>
-      <p>One place for baptismal, confirmation, marriage, burial history, land agreements, and ownership documents. The parish office processes requests here.</p>
+      <p>Baptismal, confirmation, marriage and burial records, and the certificate requests that come with them.</p>
     </section>
     {error && <div className="role-card flex flex-wrap items-center justify-between gap-3" role="status">
       <span>Some live figures could not be loaded.</span>

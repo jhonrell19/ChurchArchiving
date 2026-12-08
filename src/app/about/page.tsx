@@ -50,7 +50,7 @@ export default async function AboutPage() {
     <>
 
       {/* HERO */}
-      <section style={{ background: '#f3eae0', padding: '128px 28px 80px', textAlign: 'center', position: 'relative', overflow: 'hidden', borderBottom: '1px solid rgba(120,54,69,0.15)' }}>
+      <section style={{ background: '#f4eef0', padding: '128px 28px 80px', textAlign: 'center', position: 'relative', overflow: 'hidden', borderBottom: '1px solid rgba(120,54,69,0.15)' }}>
         <div className="absolute inset-0 bg-grid-gold pointer-events-none" />
         <div style={{ position: 'relative', zIndex: 10, maxWidth: '560px', margin: '0 auto' }}>
           <SectionLabel text="Who We Are" dark />
@@ -74,14 +74,14 @@ export default async function AboutPage() {
       </section>
 
       {/* TIMELINE */}
-      <section style={{ background: '#f3eae0', padding: '80px 28px', borderTop: '1px solid rgba(120,54,69,0.15)', borderBottom: '1px solid rgba(120,54,69,0.15)' }}>
+      <section style={{ background: '#f4eef0', padding: '80px 28px', borderTop: '1px solid rgba(120,54,69,0.15)', borderBottom: '1px solid rgba(120,54,69,0.15)' }}>
         <div style={{ maxWidth: '640px', margin: '0 auto' }}>
           <SectionHeader label="History" title="Our Timeline" dark />
           <div style={{ position: 'relative', paddingLeft: '36px' }}>
             <div style={{ position: 'absolute', left: '10px', top: 0, bottom: 0, width: '1px', background: 'rgba(120,54,69,0.2)' }} />
             {TIMELINE.map(({ year, title, desc }, i) => (
               <div key={i} style={{ position: 'relative', marginBottom: '36px' }}>
-                <div style={{ position: 'absolute', left: '-26px', top: '4px', width: '12px', height: '12px', borderRadius: '50%', background: '#783645', border: '2px solid #f3eae0', boxShadow: '0 0 0 3px rgba(120,54,69,0.2)' }} />
+                <div style={{ position: 'absolute', left: '-26px', top: '4px', width: '12px', height: '12px', borderRadius: '50%', background: '#783645', border: '2px solid #f4eef0', boxShadow: '0 0 0 3px rgba(120,54,69,0.2)' }} />
                 <div style={{ ...S.label, ...S.gold, marginBottom: '4px' }}>{year}</div>
                 <div style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '17px', color: 'rgba(120,54,69,0.9)', marginBottom: '8px' }}>{title}</div>
                 <p style={{ ...S.body, ...S.muted }}>{desc}</p>

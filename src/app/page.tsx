@@ -13,7 +13,7 @@ export default async function HomePage() {
   return <>
     <main className="portal-home" id="main-content">
       <div id="parish-access" className="portal-home-intro">
-        <p className="portal-eyebrow">Iglesia Filipina Independiente · Maragondon, Cavite</p>
+        <p className="portal-eyebrow">Our Lady of the Assumption Parish, Maragondon, Cavite</p>
         <h1>{content.title}</h1>
         <p>{content.introduction}</p>
       </div>

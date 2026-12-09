@@ -5,15 +5,15 @@
  * perform their own database and resource-level authorization (defence in depth).
  * Defaults are DENY-UNTIL-AUTHENTICATED for future /api endpoints.
  */
-export type PolicyRole = 'USER' | 'ADMIN' | 'STAFF' | 'BURIAL_ADMIN'
+export type PolicyRole = 'USER' | 'ADMIN' | 'STAFF'
 export type AccessRule = {
   kind: 'page' | 'api'
   roles: readonly PolicyRole[]
 }
 
-const ALL_ROLES: readonly PolicyRole[] = ['USER', 'ADMIN', 'STAFF', 'BURIAL_ADMIN']
-const STAFF_ROLES: readonly PolicyRole[] = ['STAFF', 'BURIAL_ADMIN']
-const OFFICE_ROLES: readonly PolicyRole[] = ['ADMIN', 'STAFF', 'BURIAL_ADMIN']
+const ALL_ROLES: readonly PolicyRole[] = ['USER', 'ADMIN', 'STAFF']
+const STAFF_ROLES: readonly PolicyRole[] = ['STAFF']
+const OFFICE_ROLES: readonly PolicyRole[] = ['ADMIN', 'STAFF']
 
 const PUBLIC_API_ROUTES = new Set([
   '/api/auth/login',
@@ -44,8 +44,6 @@ export function accessRule(pathname: string): AccessRule | null {
     return { kind: 'page', roles: ['ADMIN'] }
   if (under(pathname, '/staff'))
     return { kind: 'page', roles: STAFF_ROLES }
-  if (under(pathname, '/burial-admin'))
-    return { kind: 'page', roles: STAFF_ROLES }
   if (under(pathname, '/dashboard') || under(pathname, '/complete-profile'))
     return { kind: 'page', roles: ['USER'] }
   if (under(pathname, '/office-reports'))
@@ -74,7 +72,7 @@ export function accessRule(pathname: string): AccessRule | null {
     return { kind: 'api', roles: ['USER'] }
 
   // The Flask proxy enforces finer-grained operation permissions by role
-  // and the Flask backend verifies request ownership before returning data.
+  // and the Flask backend verifies who owns each request before returning data.
   return { kind: 'api', roles: ALL_ROLES }
 }
 
@@ -86,8 +84,7 @@ export function roleCanAccess(rule: AccessRule, role: string) {
 export function roleHomePath(role: string) {
   switch (role) {
     case 'ADMIN': return '/admin'
-    case 'STAFF':
-    case 'BURIAL_ADMIN': return '/staff'
+    case 'STAFF': return '/staff'
     default: return '/dashboard'
   }
 }

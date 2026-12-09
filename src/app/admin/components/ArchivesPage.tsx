@@ -27,12 +27,9 @@ type ArchiveDocument = {
 }
 
 const ARCHIVE_TYPES = [
-  { label: 'Baptismal', value: 'baptismal', icon: 'ti-droplet' },
+  { label: 'Baptismal', value: 'baptismal', icon: 'ti-certificate' },
   { label: 'Confirmation', value: 'confirmation', icon: 'ti-shield-check' },
   { label: 'Marriage', value: 'marriage', icon: 'ti-rings' },
-  { label: 'Burial Records (existing)', value: 'burial', icon: 'ti-cross' },
-  { label: 'Ownership', value: 'ownership', icon: 'ti-certificate' },
-  { label: 'Land Agreement', value: 'land_agreement', icon: 'ti-file-contract' },
 ]
 
 export default function ArchivesPage({initialTab='baptismal'}:{initialTab?:string}) {
@@ -270,9 +267,7 @@ export default function ArchivesPage({initialTab='baptismal'}:{initialTab?:strin
         return
       }
 
-      toast.success(['baptismal', 'confirmation', 'marriage'].includes(form.sacrament_type)
-        ? 'Archive saved. The reviewed official-template DRAFT PDF is primary; the original scan is retained.'
-        : 'Archive saved privately. Ownership and land agreement scans are retained without automatic official-form generation.')
+      toast.success('Archive saved. The reviewed official-template DRAFT PDF is primary; the original scan is retained.')
 
       setForm({
   person_name: '',
@@ -421,7 +416,7 @@ const records = documents
           Digital Church Archives
         </h2>
 
-        {activeTab !== 'burial' && <button
+        {<button
           onClick={() => {
             discardTemplatePreview()
             setForm(prev => ({
@@ -457,7 +452,7 @@ const records = documents
         </div>
       )}
 
-      {activeTab !== 'burial' && hasLoaded && !storageMessage && <BatchArchive key={activeTab} category={activeTab} onSaved={()=>void loadDocuments()}/>}
+      {hasLoaded && !storageMessage && <BatchArchive key={activeTab} category={activeTab} onSaved={()=>void loadDocuments()}/>}
       {showForm && (
         <form
           onSubmit={handleUpload}
@@ -496,8 +491,6 @@ const records = documents
   <option value="baptismal">Baptismal Certificate</option>
   <option value="confirmation">Confirmation Certificate</option>
   <option value="marriage">Marriage Certificate</option>
-  <option value="ownership">Certificate of Ownership</option>
-  <option value="land_agreement">Land Agreement</option>
 </select>
             </div>
 

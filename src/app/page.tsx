@@ -4,12 +4,10 @@ import ParishSlideshow from './components/ParishSlideshow'
 import ParishNoticesPreview from './components/ParishNoticesPreview'
 import HomepageAuth from './components/HomepageAuth'
 import { publishedContent } from '@/lib/publishedSiteContent'
-import { parishPhotos } from '@/lib/siteContent'
 
 export const dynamic = 'force-dynamic'
 export default async function HomePage() {
   const content = await publishedContent()
-  const photos = [content.photo, ...parishPhotos.filter(photo => photo !== content.photo)]
   return <>
     <main className="portal-home" id="main-content">
       <div id="parish-access" className="portal-home-intro">
@@ -20,7 +18,7 @@ export default async function HomePage() {
       <div className="portal-home-layout">
         <HomepageAuth />
         <div className="portal-home-information">
-          <ParishSlideshow photos={photos} />
+          <ParishSlideshow />
           <ParishNoticesPreview />
         </div>
       </div>

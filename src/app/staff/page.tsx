@@ -4,16 +4,14 @@ import { useState } from 'react'
 import WorkspaceShell from '@/components/WorkspaceShell'
 import ArchivesPage from '../admin/components/ArchivesPage'
 import RequestsPage from '../admin/components/RequestsPage'
-import DeceasedRecords from './components/DeceasedRecords'
 import StaffHome from './components/StaffHome'
 
 
-type Section = 'dashboard' | 'archives' | 'requests' | 'deceased'
+type Section = 'dashboard' | 'archives' | 'requests'
 const links: {page:Section;label:string;icon:string}[] = [
   {page:'dashboard',label:'Overview',icon:'ti-layout-dashboard'},
   {page:'archives',label:'Parish records',icon:'ti-archive'},
   {page:'requests',label:'Certificate requests',icon:'ti-file-certificate'},
-  {page:'deceased',label:'Deceased records',icon:'ti-file-text'},
 ]
 export default function StaffPage() {
   const [section,setSection]=useState<Section>('dashboard')
@@ -29,9 +27,8 @@ export default function StaffPage() {
         </nav>
     </>}>
 
-        {section==='dashboard' && <StaffHome openArchives={()=>navigate('archives')} openRequests={()=>navigate('requests')} openDeceased={()=>navigate('deceased')}/>}
+        {section==='dashboard' && <StaffHome openArchives={()=>navigate('archives')} openRequests={()=>navigate('requests')}/>}
         {section==='archives' && <ArchivesPage/>}
         {section==='requests' && <RequestsPage/>}
-        {section==='deceased' && <DeceasedRecords/>}
   </WorkspaceShell>
 }

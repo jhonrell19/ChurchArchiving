@@ -2,8 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import type { Role } from '@prisma/client'
 import { getCurrentUser } from '@/lib/auth'
 
-const MAIN_ARCHIVE_TYPES = new Set(['baptismal', 'confirmation', 'marriage'])
-const BURIAL_ARCHIVE_TYPES = new Set(['burial', 'land_agreement', 'ownership'])
 
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
@@ -23,29 +21,17 @@ const HOP_BY_HOP_HEADERS = new Set([
 function isAllowed(role: Role, method: string, path: string) {
   const m = method.toUpperCase()
 
-  const archiveCategoryMatch = path.match(
-    /^api\/archive\/documents\/([^/]+)$/
-  )
-
-  if (archiveCategoryMatch) {
-    const category = decodeURIComponent(archiveCategoryMatch[1])
-
-    if (role === 'BURIAL_ADMIN' && MAIN_ARCHIVE_TYPES.has(category)) {
-      return false
-    }
-  }
-
   if (path.startsWith('files/') || path.startsWith('download/')) {
     const filePath = path.replace(/^(files|download)\//, '')
     const homilyMedia = filePath.startsWith('uploads/masses/') ||
       filePath.startsWith('uploads/transcriptions/')
     // Flask also validates each file path against its owning record.
     if (role === 'ADMIN') return m === 'GET' && homilyMedia
-    if (role === 'STAFF' || role === 'BURIAL_ADMIN') return m === 'GET' && !homilyMedia
+    if (role === 'STAFF') return m === 'GET' && !homilyMedia
     return m === 'GET'
   }
 
-  if (/^api\/requests\/\d+\/identity-proof$/.test(path)) return m === 'GET' && ['STAFF','BURIAL_ADMIN'].includes(role)
+  if (/^api\/requests\/\d+\/identity-proof$/.test(path)) return m === 'GET' && ['STAFF'].includes(role)
   if (/^api\/requests\/\d+\/payment-result$/.test(path)) return m === 'POST' && role === 'USER'
   if (path === 'api/appointments') return m === 'GET' || m === 'POST'
   if (path === 'api/claims') return m === 'GET' || (m === 'POST' && role === 'USER')
@@ -54,18 +40,10 @@ function isAllowed(role: Role, method: string, path: string) {
 
   if (path === 'api/reports/members' || path === 'api/reports/schedules') return role === 'ADMIN' && (m === 'GET' || m === 'POST')
   if (/^api\/reports\/schedules\/\d+\/latest$/.test(path)) return role === 'ADMIN' && m === 'GET'
-  if (path === 'api/reports/certificates') return m === 'GET' && (role === 'ADMIN' || role === 'STAFF' || role === 'BURIAL_ADMIN')
+  if (path === 'api/reports/certificates') return m === 'GET' && (role === 'ADMIN' || role === 'STAFF')
 
   if (path === 'api/health') {
     return m === 'GET'
-  }
-
-  if (path.startsWith('api/cemetery/')) {
-    if (role === 'STAFF') {
-      return m === 'GET' && (path === 'api/cemetery/burials' ||
-        path.startsWith('api/cemetery/files/'))
-    }
-    return role === 'BURIAL_ADMIN'
   }
 
   if (path.startsWith('api/user/')) {
@@ -74,7 +52,7 @@ function isAllowed(role: Role, method: string, path: string) {
 
    if (path === 'api/requests/pricing') {
     if (m === 'GET') {
-      return ['USER', 'ADMIN', 'STAFF', 'BURIAL_ADMIN'].includes(role)
+      return ['USER', 'ADMIN', 'STAFF'].includes(role)
     }
 
     if (m === 'PATCH') {
@@ -86,7 +64,7 @@ function isAllowed(role: Role, method: string, path: string) {
 
   if (path === 'api/requests') {
     if (m === 'POST') return role === 'USER'
-    if (m === 'GET') return ['USER', 'STAFF', 'BURIAL_ADMIN'].includes(role)
+    if (m === 'GET') return ['USER', 'STAFF'].includes(role)
     return false
   }
 
@@ -95,7 +73,7 @@ function isAllowed(role: Role, method: string, path: string) {
   }
 
   if (/^api\/requests\/\d+$/.test(path)) {
-    return m === 'GET' && ['USER', 'STAFF', 'BURIAL_ADMIN'].includes(role)
+    return m === 'GET' && ['USER', 'STAFF'].includes(role)
   }
 
 if (
@@ -111,52 +89,52 @@ if (
   if (path === 'api/requests/walk-in') return m === 'POST' && role === 'STAFF'
 
   if (path === 'api/requests/cash-capability') {
-    return m === 'GET' && ['STAFF', 'BURIAL_ADMIN'].includes(role)
+    return m === 'GET' && ['STAFF'].includes(role)
   }
 
   // Staff-verified QR Ph: parish QR image (everyone signed in may view; Super Admin uploads),
   // parishioner reports a reference, Staff confirm it against the PayMongo dashboard.
   if (path === 'api/payment-qr') {
-    if (m === 'GET') return ['USER', 'STAFF', 'BURIAL_ADMIN', 'ADMIN'].includes(role)
+    if (m === 'GET') return ['USER', 'STAFF', 'ADMIN'].includes(role)
     return m === 'POST' && role === 'ADMIN'
   }
   if (/^api\/requests\/\d+\/qrph-claim$/.test(path)) return m === 'POST' && role === 'USER'
-  if (/^api\/requests\/\d+\/qrph-review$/.test(path)) return m === 'POST' && ['STAFF', 'BURIAL_ADMIN'].includes(role)
+  if (/^api\/requests\/\d+\/qrph-review$/.test(path)) return m === 'POST' && ['STAFF'].includes(role)
 
   if (/^api\/requests\/\d+\/(cash-receipt|reconcile-test-payment)$/.test(path)) {
-    return m === 'POST' && ['STAFF', 'BURIAL_ADMIN'].includes(role)
+    return m === 'POST' && ['STAFF'].includes(role)
   }
 
   if (/^api\/requests\/\d+\/(status|attach-document|select-record)$/.test(path)) {
-    return m === 'PATCH' && ['STAFF', 'BURIAL_ADMIN'].includes(role)
+    return m === 'PATCH' && ['STAFF'].includes(role)
   }
 
   if (/^api\/requests\/\d+\/(release-document|generate-document)$/.test(path)) {
-    return m === 'POST' && ['STAFF', 'BURIAL_ADMIN'].includes(role)
+    return m === 'POST' && ['STAFF'].includes(role)
   }
 
   if (/^api\/requests\/\d+\/download$/.test(path)) {
-    return m === 'GET' && ['USER', 'STAFF', 'BURIAL_ADMIN'].includes(role)
+    return m === 'GET' && ['USER', 'STAFF'].includes(role)
   }
 
-  // Watermarked FOR VIEWING ONLY preview; Flask re-checks ownership and payment.
+  // Watermarked FOR VIEWING ONLY preview; Flask re-checks the requester and payment.
   if (/^api\/requests\/\d+\/preview$/.test(path)) {
-    return m === 'GET' && ['USER', 'STAFF', 'BURIAL_ADMIN'].includes(role)
+    return m === 'GET' && ['USER', 'STAFF'].includes(role)
   }
 
   if (/^api\/requests\/\d+\/lookup-suggestion$/.test(path)) {
-    return m === 'POST' && ['STAFF', 'BURIAL_ADMIN'].includes(role)
+    return m === 'POST' && ['STAFF'].includes(role)
   }
 
   if (/^api\/requests\/\d+\/release-record$/.test(path)) {
-    return m === 'GET' && ['STAFF', 'BURIAL_ADMIN'].includes(role)
+    return m === 'GET' && ['STAFF'].includes(role)
   }
 
   if (path === 'api/office/audit-logs') return m === 'GET' && role === 'ADMIN'
   if (path.startsWith('api/archive/')) {
     if (['api/archive/deleted-documents', 'api/archive/audit-logs'].includes(path)) return false
     if (/\/(delete|restore)$/.test(path)) return false
-    return role === 'STAFF' || role === 'BURIAL_ADMIN'
+    return role === 'STAFF'
   }
 
   if (path === 'api/masses') {
@@ -193,11 +171,8 @@ function forceRoleScope(url: URL, role: Role, path: string) {
 
   if (!scopedPaths.has(path)) return
 
-  if (role === 'BURIAL_ADMIN') {
-    url.searchParams.set('scope', 'burial')
-  } else {
-    url.searchParams.delete('scope')
-  }
+  void role
+  url.searchParams.delete('scope')
 }
 
 async function forward(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {

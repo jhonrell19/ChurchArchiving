@@ -43,7 +43,7 @@ export async function POST(req: Request) {
           membershipStatus: STAFF_PROVISIONED, emailVerified: false } })
         id = user.id
       } else {
-        const where = { id: userId, role: { in: ['STAFF', 'BURIAL_ADMIN'] as ('STAFF' | 'BURIAL_ADMIN')[] } }
+        const where = { id: userId, role: 'STAFF' as const }
         if (action === 'delete') {
           const result = await tx.user.deleteMany({ where: { ...where, accountEnabled: false } })
           if (!result.count) return false

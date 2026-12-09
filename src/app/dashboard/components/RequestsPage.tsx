@@ -24,18 +24,6 @@ type RequestType =
   | 'Baptismal'
   | 'Confirmation'
   | 'Marriage'
-  | 'Certificate of Ownership'
-  | 'Land Agreement'
-
-type AvailableCemeterySlot = {
-  id: number
-  slotCode: string
-  section: string | null
-  block: string | null
-  lotNumber: string
-  lotType: string
-  mapLabel: string | null
-}
 
 type CertificateRequest = {
   id: number
@@ -54,6 +42,7 @@ type CertificateRequest = {
   baseFee: number
   urgentFee: number
   totalFee: number
+  amountDue?: number
   paymentStatus: string
   paymentMethod: string | null
   paymentReference: string | null
@@ -85,16 +74,12 @@ const INITIAL_FEES: Record<RequestType, number> = {
   Baptismal: 0,
   Confirmation: 0,
   Marriage: 0,
-  'Certificate of Ownership': 0,
-  'Land Agreement': 0,
 }
 
 const REQUEST_TYPES: RequestType[] = [
   'Baptismal',
   'Confirmation',
   'Marriage',
-  'Certificate of Ownership',
-  'Land Agreement',
 ]
 
 const PURPOSE_OPTIONS: Record<RequestType, string[]> = {
@@ -123,35 +108,15 @@ const PURPOSE_OPTIONS: Record<RequestType, string[]> = {
     'Personal Record',
     'Other (Specify in Notes)',
   ],
-
-  'Certificate of Ownership': [
-    'Proof of Cemetery Lot Ownership',
-    'Request Copy of Ownership Certificate',
-    'Replacement of Lost or Damaged Certificate',
-    'Cemetery Lot Ownership Verification',
-    'Correction of Ownership Details',
-    'Other (Specify in Notes)',
-  ],
-
-  'Land Agreement': [
-    'Apply for Cemetery Lot Agreement',
-    'Request Copy of Existing Land Agreement',
-    'Review or Update Agreement Information',
-    'Clarification of Cemetery Lot Terms',
-    'Other (Specify in Notes)',
-  ],
 }
 
 // Parents identify the person on the church record, not the account holder.
 const SACRAMENTAL_TYPES = new Set<RequestType>(['Baptismal', 'Confirmation', 'Marriage'])
-const NEW_LAND_AGREEMENT_PURPOSE = 'Apply for Cemetery Lot Agreement'
 
 const REQUEST_TYPE_ICONS: Record<RequestType, string> = {
-  Baptismal: REQUEST_ICONS.Baptismal || 'ti-droplet',
+  Baptismal: REQUEST_ICONS.Baptismal || 'ti-certificate',
   Confirmation: REQUEST_ICONS.Confirmation || 'ti-shield-check',
   Marriage: REQUEST_ICONS.Marriage || 'ti-rings',
-  'Certificate of Ownership': REQUEST_ICONS['Certificate of Ownership'] || 'ti-file-certificate',
-  'Land Agreement': REQUEST_ICONS['Land Agreement'] || 'ti-file-contract',
 }
 
 const toBackendType = (type: RequestType) => {
@@ -162,10 +127,6 @@ const toBackendType = (type: RequestType) => {
       return 'confirmation'
     case 'Marriage':
       return 'marriage'
-    case 'Certificate of Ownership':
-      return 'ownership'
-    case 'Land Agreement':
-      return 'land_agreement'
   }
 }
 
@@ -177,13 +138,6 @@ const toDisplayType = (type: string) => {
       return 'Confirmation'
     case 'marriage':
       return 'Marriage'
-    case 'ownership':
-      return 'Certificate of Ownership'
-    case 'burial':
-    case 'death':
-      return 'Historical Burial Request'
-    case 'land_agreement':
-      return 'Land Agreement'
     default:
       return type
   }
@@ -200,15 +154,6 @@ const getRequestIcon = (type: string) => {
     case 'Marriage':
     case 'marriage':
       return REQUEST_TYPE_ICONS.Marriage
-    case 'Certificate of Ownership':
-    case 'ownership':
-      return REQUEST_TYPE_ICONS['Certificate of Ownership']
-    case 'burial':
-    case 'death':
-      return 'ti-archive'
-    case 'Land Agreement':
-    case 'land_agreement':
-      return REQUEST_TYPE_ICONS['Land Agreement']
     default:
       return 'ti-file-certificate'
   }
@@ -225,7 +170,7 @@ export default function RequestsPage() {
   const { toast, confirmAction } = useFeedback()
   const [paymentNotice,setPaymentNotice] = useState('')
   const [previewId, setPreviewId] = useState<number | null>(null)
-  const [qrPay, setQrPay] = useState<{ id: number; amount: number } | null>(null)
+  const [qrPay, setQrPay] = useState<{ id: number; amount: number; fee: number } | null>(null)
   const [manualQrph, setManualQrph] = useState(false)
   useEffect(() => {
     const params = new URLSearchParams(location.search)
@@ -262,10 +207,6 @@ export default function RequestsPage() {
   const [requests, setRequests] = useState<CertificateRequest[]>([])
   const [requestsError, setRequestsError] = useState('')
   const [profile, setProfile] = useState<UserProfile | null>(null)
-  const [availableSlots, setAvailableSlots] = useState<AvailableCemeterySlot[]>([])
-  const [slotsLoading, setSlotsLoading] = useState(false)
-  const [slotsError, setSlotsError] = useState('')
-  const [selectedSlotId, setSelectedSlotId] = useState<number | null>(null)
   const [parishFees, setParishFees] = useState(INITIAL_FEES)
   const [pricingReady, setPricingReady] = useState(false)
   const [paymentMode, setPaymentMode] = useState<'test' | 'live' | 'unavailable'>('unavailable')
@@ -274,7 +215,6 @@ export default function RequestsPage() {
   const [verifyingCheckoutId, setVerifyingCheckoutId] = useState<number | null>(null)
   const [paymentNeedsVerificationId, setPaymentNeedsVerificationId] = useState<number | null>(null)
   const [serviceFees, setServiceFees] = useState<Record<string, number>>({})
-  const [cemeteryFees, setCemeteryFees] = useState<Record<string, number>>({})
   useEffect(() => {
     let active = true
     fetch('/api/backend/api/requests/pricing', { cache: 'no-store' })
@@ -286,15 +226,12 @@ export default function RequestsPage() {
           Baptismal: Number(f.baptismal) || 0,
           Confirmation: Number(f.confirmation) || 0,
           Marriage: Number(f.marriage) || 0,
-          'Certificate of Ownership': Number(f.ownership) || 0,
-          'Land Agreement': Number(f.land_agreement) || 0,
         })
         setPaymentMode(data.onlinePaymentMode === 'live' ? 'live'
           : data.onlinePaymentMode === 'test' ? 'test' : 'unavailable')
         setCheckoutConfigured(data.onlineCheckoutConfigured === true)
         setManualQrph(data.manualQrphAvailable === true)
         setServiceFees(data.serviceFees || {})
-        setCemeteryFees(data.cemeteryFees || {})
         setPricingReady(true)
       })
       .catch(() => { if (active) {
@@ -337,8 +274,6 @@ export default function RequestsPage() {
   function clearIdentity() {
     setIdentity({}); setProof(null); setUnredacted(false); setIdentityMessage('')
   }
-  const needsAvailableCemeteryLot = activeType === 'Land Agreement' &&
-    formData.purpose === NEW_LAND_AGREEMENT_PURPOSE
 
   const [catalog,setCatalog] = useState<Record<string,string[]>>({})
   useEffect(()=>{ fetch("/api/portal-config").then(r=>r.ok?r.json():null).then(d=>{if(d?.purposes)setCatalog(d.purposes)}).catch(()=>{}) },[])
@@ -432,34 +367,6 @@ export default function RequestsPage() {
     })
   }, [])
 
-  useEffect(() => {
-    if (!needsAvailableCemeteryLot) return
-    let active = true
-    // Availability is advisory until staff independently approves a reservation.
-    const load = async () => {
-      setSlotsLoading(true)
-      setSlotsError('')
-      try {
-        const response = await fetch('/api/backend/api/user/cemetery/available-slots', { cache: 'no-store' })
-        const result = await response.json().catch(() => ({}))
-        if (!response.ok) throw new Error(result.error || 'Unable to load cemetery lots.')
-        if (!active) return
-        const visible = Array.isArray(result.slots) ? result.slots as AvailableCemeterySlot[] : []
-        setAvailableSlots(visible)
-        setSelectedSlotId(previous => visible.some(slot => slot.id === previous) ? previous : null)
-      } catch (error) {
-        if (!active) return
-        setSlotsError(error instanceof Error ? error.message : 'Unable to load cemetery lots.')
-        setAvailableSlots([])
-        setSelectedSlotId(null)
-      } finally {
-        if (active) setSlotsLoading(false)
-      }
-    }
-    void load()
-    return () => { active = false }
-  }, [needsAvailableCemeteryLot])
-
   const handleChange = (name: 'motherFullName' | 'fatherFullName' | 'personName' | 'purpose' | 'notes' | 'recordDateHint' | 'recordDetails', value: string) => {
     setFormData(prev => ({
       ...prev,
@@ -525,11 +432,6 @@ export default function RequestsPage() {
     }
     if (!profile) {
       toast.warning('Your account information is still loading. Please try again.')
-      return
-    }
-
-    if (needsAvailableCemeteryLot && !selectedSlotId) {
-      toast.warning('Please choose an available cemetery lot first.')
       return
     }
 
@@ -626,9 +528,7 @@ if (
             : formData.purpose.trim(),
           isUrgent: false,
           recordDateHint: formData.recordDateHint.trim(),
-          recordDetails: ['Certificate of Ownership', 'Land Agreement'].includes(activeType)
-            ? formData.recordDetails.trim() : '',
-          cemeterySlotId: needsAvailableCemeteryLot ? selectedSlotId : undefined,
+          recordDetails: '',
         }),
       })
 
@@ -654,7 +554,6 @@ if (
 
       await loadRequests()
       setView('history')
-      setSelectedSlotId(null)
 
       window.setTimeout(() => setSuccessMsg(null), 6000)
     } catch (err) {
@@ -754,7 +653,7 @@ if (
       </h2>
 
       <p className="font-body text-[#6b8caa] text-[14px] mb-6">
-        Request parish certificates, certificates of ownership, or land agreement copies.
+        Request baptismal, confirmation and marriage certificates.
         Your registered account information is used automatically for every request.
       </p>
 
@@ -764,10 +663,7 @@ if (
           <p className="mt-1 text-xs text-slate-700">Service fees are separate from certificate-copy fees. These services require staff scheduling; this panel does not initiate online payment.</p>
           <div className="mt-3 grid gap-2 text-xs text-navy-mid sm:grid-cols-2 lg:grid-cols-3">
             <div>Baptism service: <strong>{formatPeso(serviceFees.baptism)}</strong></div>
-            <div>Burial service: <strong>{formatPeso(serviceFees.burial)}</strong></div>
             <div>Matrimony service: <strong>{formatPeso(serviceFees.matrimony)}</strong></div>
-            <div>Cemetery opening permit: <strong>{formatPeso(cemeteryFees.openingPermit)}</strong></div>
-            <div>Perpetual dues: <strong>{formatPeso(cemeteryFees.perpetualDuesPerYear)} / year</strong></div>
           </div>
           <p className="mt-2 text-xs text-slate-700">Baptismal Certificate: {formatPeso(parishFees.Baptismal)} · Confirmation Certificate: {formatPeso(parishFees.Confirmation)}. Other certificate-copy prices require parish confirmation.</p>
         </section>
@@ -843,7 +739,6 @@ if (
     recordDetails: '',
     recordDateHint: '',
   }))
-  setSelectedSlotId(null)
 }}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl border text-left transition-all ${
                   activeType === type
@@ -937,23 +832,23 @@ if (
                 </div>
 
                 <p className="font-body text-[11px] text-emerald-700 mt-2">
-                  {paymentMode === 'live' && checkoutConfigured
-                    ? 'Live PayMongo checkout is available only for approved requests with confirmed fees.'
-                    : paymentMode === 'test' && checkoutConfigured
-                      ? 'Sandbox demonstration is available for approved requests. NO real money is collected and official certificates cannot be released using a test payment.'
-                      : 'Online checkout is not configured. Contact the parish office for approved payment arrangements.'}
+                  {manualQrph
+                    ? 'Once your request is approved, pay online by QR Ph (GCash, Maya or bank app) or at the parish office.'
+                    : paymentMode === 'live' && checkoutConfigured
+                      ? 'Online checkout is available only for approved requests with confirmed fees.'
+                      : 'Online payment is not configured. Contact the parish office for approved payment arrangements.'}
                 </p>
               </div>
 
               <div>
                 <label className="block font-display text-[11px] tracking-wider text-navy-mid mb-1.5">
-                  {activeType === 'Certificate of Ownership' ? 'Registered Lot Holder' : activeType === 'Land Agreement' ? 'Applicant / Name on Agreement' : activeType === 'Marriage' ? 'Spouse 1 full name' : 'Full name on the church record'} <span className="text-gold">*</span>
+                  {activeType === 'Marriage' ? 'Spouse 1 full name' : 'Full name on the church record'} <span className="text-gold">*</span>
                 </label>
                 <input
                   value={formData.personName}
                   maxLength={150} required autoComplete="off"
                   onChange={e => handleChange('personName', e.target.value)}
-                  placeholder={activeType === 'Certificate of Ownership' ? 'Name of registered lot holder' : activeType === 'Land Agreement' ? 'Name of applicant or agreement holder' : 'Name written on church record'}
+                  placeholder="Name written on church record"
                   className={inputCls}
                 />
               </div>
@@ -1007,7 +902,7 @@ if (
               )}
 
               <div>
-  {process.env.NEXT_PUBLIC_PARISH_RELATIVE_CLAIMS === 'enabled' && activeType !== 'Land Agreement' && <label className="block mb-3">Approved claim number for a relative
+  {process.env.NEXT_PUBLIC_PARISH_RELATIVE_CLAIMS === 'enabled' && <label className="block mb-3">Approved claim number for a relative
   <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={10} className={inputCls} value={claimId} onChange={e=>setClaimId(digitsOnly(e.target.value, 10))}/><a className="underline" href="/claims">Manage relationship claims</a></label>}
 <label
     htmlFor="request-purpose"
@@ -1021,7 +916,6 @@ if (
     value={formData.purpose}
     onChange={(e) => {
       handleChange('purpose', e.target.value)
-      setSelectedSlotId(null)
     }}
     className={inputCls}
     required
@@ -1038,7 +932,7 @@ if (
 
               {!isSacrament && <div>
                 <label className="block font-display text-[11px] tracking-wider text-navy-mid mb-1.5">
-                  {activeType === 'Certificate of Ownership' ? 'Approximate Agreement Date (if known)' : 'Approximate Record Date (if known)'}
+                  Approximate Record Date (if known)
                 </label>
                 <input
                   type="date"
@@ -1048,54 +942,6 @@ if (
                   className={inputCls}
                 />
               </div>}
-
-              {needsAvailableCemeteryLot && (
-                <div className="md:col-span-2 rounded-xl border border-sky-200 bg-sky-50 p-4">
-                  <label htmlFor="cemetery-available-slot" className="block font-display text-[13px] font-semibold text-navy-mid mb-2">
-                    Available Cemetery Lots <span className="text-red-600">*</span>
-                  </label>
-                  <p className="text-[12px] text-slate-700 mb-3">
-                    Select a lot for an inquiry only. This does not reserve a lot or confirm a purchase. Church Staff will independently verify availability and any agreement terms.
-                  </p>
-                  {slotsLoading ? <p className="text-[13px]">Loading available lots...</p> : slotsError ? (
-                    <p role="alert" className="text-[13px] text-red-700">{slotsError} Refresh the page and try again.</p>
-                  ) : availableSlots.length === 0 ? (
-                    <p className="text-[13px] text-amber-800">No lots are currently listed as available. Contact the parish office.</p>
-                  ) : (
-                    <select
-                      id="cemetery-available-slot"
-                      value={selectedSlotId ?? ''}
-                      onChange={event => setSelectedSlotId(event.target.value ? Number(event.target.value) : null)}
-                      className={inputCls}
-                      required
-                    >
-                      <option value="">Select a cemetery lot</option>
-                      {availableSlots.map(slot => (
-                        <option key={slot.id} value={slot.id}>
-                          {slot.slotCode} — {slot.section || 'No section'} / {slot.block || 'No block'} / Lot {slot.lotNumber}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  {selectedSlotId != null && availableSlots.some(slot => slot.id === selectedSlotId) && (
-                    <p className="text-[12px] text-slate-700 mt-3">Selected lot: {availableSlots.find(slot => slot.id === selectedSlotId)?.slotCode}. Pending staff review.</p>
-                  )}
-                </div>
-              )}
-
-              {['Certificate of Ownership', 'Land Agreement'].includes(activeType) && !needsAvailableCemeteryLot && (
-                <div>
-                  <label className="block font-display text-[11px] tracking-wider text-navy-mid mb-1.5">
-                    {activeType === 'Land Agreement' ? 'Agreement / Lot Reference (if known)' : 'Lot / Reservation Reference'}
-                  </label>
-                  <input
-                    value={formData.recordDetails} maxLength={500}
-                    onChange={e => handleChange('recordDetails', e.target.value)}
-                    placeholder="Agreement number, section, block, or lot reference (if known)"
-                    className={inputCls}
-                  />
-                </div>
-              )}
 
               <div className="md:col-span-2">
                 <label className="block font-display text-[11px] tracking-wider text-navy-mid mb-1.5">
@@ -1147,7 +993,7 @@ if (
                 <button
                   type="button"
                   onClick={() => void handleSubmit()}
-                  disabled={loading || profileLoading || !profile || (isSacrament && (!lookupFresh || lookup.outcome === 'none')) || (needsAvailableCemeteryLot && (slotsLoading || Boolean(slotsError) || !selectedSlotId))}
+                  disabled={loading || profileLoading || !profile || (isSacrament && (!lookupFresh || lookup.outcome === 'none'))}
                   className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-navy px-5 text-[15px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <i className="ti ti-send text-[16px]" aria-hidden="true" />
@@ -1217,8 +1063,6 @@ if (
                 const canStartCheckout = eligibleForPayment && pricingReady &&
                   checkoutConfigured && !hasUnresolvedCheckout
                 const canPayOnline = canStartCheckout && paymentMode === 'live'
-                const canSimulateTest = canStartCheckout && paymentMode === 'test' &&
-                  req.paymentMethod !== 'PAYMONGO_TEST_RECONCILED'
                 // A pending checkout is not a new payment: PayMongo can return
                 // the SAME active hosted page. A truly expired session requires
                 // explicit separate consent before a replacement is created.
@@ -1235,7 +1079,7 @@ if (
                 const qrReportOpen = req.qrphClaim?.status === 'submitted'
                 const canPayByQr = useParishQr && eligibleForPayment && pricingReady && !qrReportOpen
                 const canUsePayMongo = !useParishQr && req.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&
-                  (canPayOnline || canSimulateTest || canResumeCheckout)
+                  (canPayOnline || canResumeCheckout)
 
                 // Official copy = signed, dry-sealed paper at the parish office.
                 // Online: a watermarked preview once Staff mark it Ready.
@@ -1331,10 +1175,10 @@ if (
                                   : 'An earlier checkout exists. Pay Online will reopen the same PayMongo checkout, not create a second one.'
                                 : 'A previous checkout is awaiting verification. Do not attempt another payment; contact the parish office.'
                               : canPayOnline
-                                ? 'Your request is approved. Verified PayMongo live checkout is available.'
-                                : canSimulateTest
-                                  ? 'Sandbox testing is available. This simulates a payment only; NO real money is received and official release remains blocked.'
-                                  : 'Your request is approved. Online payment is not available; coordinate actual payment with the parish office.'}
+                                ? 'Your request is approved. Online checkout is available.'
+                                : canPayByQr
+                                  ? 'Your request is approved. Pay online by QR Ph using the button below.'
+                                  : 'Your request is approved. Online payment is not available; coordinate payment with the parish office.'}
                           </p>
                         )}
 
@@ -1355,9 +1199,9 @@ if (
                                   : 'Your document is ready. Pay Online reopens the same PayMongo checkout when it is still active.'
                                 : 'Your document is prepared, but an earlier checkout is still unverified. Do not retry payment; contact parish staff.'
                               : canPayOnline
-                                ? 'Your document is prepared. Complete the approved live payment before release.'
-                                : canSimulateTest
-                                  ? 'Document prepared. You may simulate a sandbox checkout, but TEST Paid is not a real payment and will NOT authorize certificate release.'
+                                ? 'Your document is prepared. Complete the payment before release.'
+                                : canPayByQr
+                                  ? 'Your document is prepared. Pay online by QR Ph before release.'
                                   : 'Your document is prepared. Pay the authorized parish cashier in person and obtain an official receipt before release. Online payment is unavailable.'}
                           </p>
                         )}
@@ -1415,7 +1259,7 @@ if (
                         {canPayByQr && (
                           <button
                             type="button"
-                            onClick={() => setQrPay({ id: req.id, amount: req.totalFee })}
+                            onClick={() => setQrPay({ id: req.id, amount: req.amountDue ?? req.totalFee, fee: req.totalFee })}
                             className="inline-flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg bg-emerald-600 px-4 py-2 font-display text-[12px] font-semibold text-white transition-colors hover:bg-emerald-700"
                             aria-label={`Pay Online ${formatPeso(req.totalFee)} with QR Ph (GCash, Maya or bank) for request IFI-REQ-${String(req.id).padStart(4, '0')}`}
                           >
@@ -1423,7 +1267,8 @@ if (
                               <i className="ti ti-qrcode text-[16px]" aria-hidden="true" />
                               {`Pay Online ${formatPeso(req.totalFee)}`}
                             </span>
-                            <span className="text-[10px]">QR Ph · GCash, Maya or bank</span>
+                            <span className="text-[10px]">{req.amountDue !== undefined && req.amountDue < req.totalFee
+                              ? `Demo charge ${formatPeso(req.amountDue)} · QR Ph` : 'QR Ph · GCash, Maya or bank'}</span>
                           </button>
                         )}
 
@@ -1435,13 +1280,12 @@ if (
                               req.id, paymentMode, expiredCheckoutRequestId === req.id
                             )}
                             className="inline-flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg bg-emerald-600 px-4 py-2 font-display text-[12px] font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
-                            aria-label={`Pay Online ${formatPeso(req.totalFee)} via PayMongo for request IFI-REQ-${String(req.id).padStart(4, '0')}${paymentMode === 'test' ? '; TEST MODE, no real money' : ''}`}
+                            aria-label={`Pay Online ${formatPeso(req.totalFee)} via PayMongo for request IFI-REQ-${String(req.id).padStart(4, '0')}`}
                           >
                             <span className="inline-flex items-center gap-2">
                               <i className="ti ti-credit-card text-[16px]" aria-hidden="true" />
                               {verifyingCheckoutId === req.id ? 'Verifying previous payment…' : `Pay Online ${formatPeso(req.totalFee)}`}
                             </span>
-                            {paymentMode === 'test' && <span className="text-[10px]">TEST MODE — No real money</span>}
                           </button>
                         )}
 
@@ -1486,7 +1330,7 @@ if (
         </div>
       )}
       {qrPay !== null && (
-        <QrPayDialog requestId={qrPay.id} amount={qrPay.amount} onClose={() => setQrPay(null)}
+        <QrPayDialog requestId={qrPay.id} amount={qrPay.amount} fee={qrPay.fee} onClose={() => setQrPay(null)}
           onSubmitted={async () => {
             setQrPay(null)
             toast.success('Payment reference sent. The parish office will confirm it, usually within one office day.')

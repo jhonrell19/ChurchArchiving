@@ -14,7 +14,7 @@ type Mode = 'login' | 'register'
 
 const fieldClass = 'portal-auth-input'
 const roleDestination: Record<string, string> = {
-  ADMIN: '/admin', STAFF: '/staff', BURIAL_ADMIN: '/staff', USER: '/dashboard',
+  ADMIN: '/admin', STAFF: '/staff', USER: '/dashboard',
 }
 
 export default function HomepageAuth() {

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 type Props = {
   requestId: number
   amount: number
+  /** Full certificate fee, when the amount charged now is a demo charge. */
+  fee?: number
   onClose: () => void
   onSubmitted: () => void | Promise<void>
 }
@@ -17,7 +19,8 @@ export const validReference = (value: string) => /^[A-Z0-9]{6,40}$/.test(normali
  * the reference number; the request stays unpaid until parish Staff find that
  * payment in the PayMongo dashboard and confirm it.
  */
-export default function QrPayDialog({ requestId, amount, onClose, onSubmitted }: Props) {
+export default function QrPayDialog({ requestId, amount, fee, onClose, onSubmitted }: Props) {
+  const demo = typeof fee === 'number' && fee > amount
   const [image, setImage] = useState<'loading' | 'ready' | 'error'>('loading')
   const [reference, setReference] = useState('')
   const [error, setError] = useState('')
@@ -69,6 +72,9 @@ export default function QrPayDialog({ requestId, amount, onClose, onSubmitted }:
           <div>
             <h2 id="qrpay-title" className="text-lg font-semibold text-slate-900">Pay {peso(amount)} for {code}</h2>
             <p className="mt-1 text-[15px] text-slate-700">Real payment with GCash, Maya or your bank app (QR Ph).</p>
+            {demo && <p className="mt-2 rounded-lg bg-amber-50 p-2 text-[15px] text-amber-900">
+              Certificate fee: <strong>{peso(fee ?? 0)}</strong>. Defense demonstration: you will be charged <strong>{peso(amount)}</strong> only.
+              Your receipt shows both amounts.</p>}
           </div>
           <button ref={closeRef} type="button" onClick={onClose}
             className="min-h-11 min-w-11 rounded-lg border border-slate-300 px-4 text-[15px] font-medium text-slate-800">
@@ -90,6 +96,8 @@ export default function QrPayDialog({ requestId, amount, onClose, onSubmitted }:
             <li>Scan the code and pay exactly <strong>{peso(amount)}</strong>.</li>
             <li>Copy the <strong>reference number</strong> from your receipt and enter it below.</li>
           </ol>
+          <p className="text-[13px] text-slate-600">PayMongo minimums: QR Ph (this code) accepts payments from ₱1. PayMongo online
+            checkout for cards and e-wallets needs at least ₱100 per payment.</p>
           <label className="flex flex-col gap-1 text-[15px] font-medium text-slate-800">
             Reference number
             <input type="text" inputMode="text" autoComplete="off" maxLength={48} value={reference}

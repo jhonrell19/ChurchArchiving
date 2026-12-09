@@ -103,7 +103,7 @@ export default function StaffAccounts() {
           {staff.map(item => <div key={item.id} className="space-y-3 border-b py-4">
             <div><p className="font-semibold">{item.firstName} {item.surname}</p>
               <p className="break-all text-sm text-slate-600">{item.email}</p>
-              <p className="text-sm text-slate-600">{item.role === 'BURIAL_ADMIN' ? 'Legacy role — migrate to STAFF' : 'Church Staff'} · {supervisorProvisioned(item) ? 'Admin-managed login' : item.emailVerified ? 'Email verified' : 'Invitation pending'} · {item.accountEnabled ? 'Active' : 'Disabled'}</p></div>
+              <p className="text-sm text-slate-600">Church Staff · {supervisorProvisioned(item) ? 'Admin-managed login' : item.emailVerified ? 'Email verified' : 'Invitation pending'} · {item.accountEnabled ? 'Active' : 'Disabled'}</p></div>
             <button disabled={busy} aria-expanded={editing === item.id} className="mr-3 min-h-11 rounded-lg border px-4"
               onClick={() => {
                 setDetails({ email: item.email, firstName: item.firstName || '', surname: item.surname || '', password: '' })

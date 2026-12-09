@@ -85,7 +85,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           message:
-            'Enter an 11-digit Philippine mobile number starting with 09, or leave it blank. Format does not prove ownership.',
+            'Enter an 11-digit Philippine mobile number starting with 09, or leave it blank. Format does not prove who holds the number.',
         },
         { status: 400 }
       )

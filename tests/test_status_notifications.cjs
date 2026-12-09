@@ -103,7 +103,7 @@ async function main() {
     paymentMethod: 'PAYMONGO_TEST_RECONCILED' }
   assert.equal(handlers.deriveEvent('payment', testReconciled).kind, 'payment-test-reconciled')
   assert.match(handlers.deriveEvent('payment', testReconciled).text, /No real funds were received/)
-  assert.equal(handlers.notificationOffice('land_agreement'), 'burial')
+  assert.equal(handlers.notificationOffice('marriage'), 'main')
   assert.equal(handlers.notificationOffice('baptismal'), 'main')
 
   assert.equal((await handlers.queueRequestNotification('status', approved)).queued, true)
@@ -152,11 +152,9 @@ async function main() {
   assert.equal(sentSms, 1)
 
   phoneVerified = true
-  const burial = { ...approved, id: 43, sacramentType: 'ownership' }
-  await handlers.queueRequestNotification('status', burial)
+  const marriage = { ...approved, id: 43, sacramentType: 'marriage' }
+  await handlers.queueRequestNotification('status', marriage)
   await handlers.flushPendingNotifications('main')
-  assert.equal(events[3].smsState, 'pending', 'main admin cannot drain burial queue')
-  await handlers.flushPendingNotifications('burial')
   assert.equal(events[3].smsState, 'accepted')
   assert.equal(sentSms, 2)
 

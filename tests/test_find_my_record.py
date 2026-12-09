@@ -158,7 +158,7 @@ class LookupEndpoint(unittest.TestCase):
     def test_only_parishioners_and_valid_input(self):
         for role in ("STAFF", "ADMIN"):
             self.assertEqual(status(self.call(self.BODY, role=role)), 403)
-        for patch in ({"fatherFullName": ""}, {"date": ""}, {"date": "2099"}, {"sacramentType": "burial"},
+        for patch in ({"fatherFullName": ""}, {"date": ""}, {"date": "2099"}, {"sacramentType": "funeral"},
                       {"personName": "M4ria"}):
             with self.subTest(patch=patch):
                 self.assertEqual(status(self.call({**self.BODY, **patch})), 400)

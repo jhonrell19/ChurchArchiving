@@ -42,7 +42,7 @@ const manage = body => POST({ json: async () => body })
 async function run() {
   assert.equal((await patch({ action: 'name', firstName: ' Ada ', surname: 'Reyes' })).status, 200)
   assert.deepEqual(updated.data, { firstName: 'Ada', surname: 'Reyes' })
-  assert.deepEqual(updated.where.role.in, ['STAFF', 'BURIAL_ADMIN'])
+  assert.deepEqual(updated.where.role.in, ['STAFF'])
   assert.deepEqual(actions.splice(0), ['audit'])
   assert.equal((await patch({ action: 'password', password: 'short' })).status, 400)
   const password = 'Fictional-Staff-123'
@@ -81,13 +81,13 @@ async function run() {
   assert.ok(loginResult.headers.get('set-cookie').startsWith('pending='))
   assert.deepEqual(actions.splice(0),['audit'])
   assert.equal((await manage({...credentials,action:'credentials',userId:5})).status,200)
-  assert.deepEqual(updated.where.role.in,['STAFF','BURIAL_ADMIN'])
+  assert.deepEqual(updated.where.role.in,['STAFF'])
   assert.ok(provision.supervisorProvisioned(updated.data))
   assert.deepEqual(actions.splice(0),['sessions','challenges','reset links','verification links','audit'])
   assert.equal((await manage({action:'resetMfa',userId:5})).status,200)
   assert.deepEqual(actions.splice(0),['sessions','challenges','reset links','verification links','authenticator','audit'])
   tx.user.deleteMany = async ({where}) => {
-    assert.deepEqual(where,{id:5,role:{in:['STAFF','BURIAL_ADMIN']},accountEnabled:false})
+    assert.deepEqual(where,{id:5,role:{in:['STAFF']},accountEnabled:false})
     return {count:0}
   }
   assert.equal((await manage({action:'delete',userId:5})).status,409)

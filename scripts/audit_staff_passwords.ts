@@ -2,11 +2,11 @@
 import bcrypt from 'bcryptjs'
 import { prisma } from '../src/lib/prisma'
 async function main() {
-  const staff = await prisma.user.findMany({ where: { role: { in: ['ADMIN','BURIAL_ADMIN'] } },
+  const staff = await prisma.user.findMany({ where: { role: { in: ['ADMIN','STAFF'] } },
     select: { role: true, password: true, id: true } })
   if (!staff.length) throw new Error('No staff accounts exist')
   let unsafe = 0
-  const known = ['Admin12345','Burial12345','Password123!']
+  const known = ['Admin12345','Password123!']
   for (const user of staff) {
     let matched = false
     for (const candidate of known) {
@@ -16,6 +16,6 @@ async function main() {
   }
   if (unsafe) throw new Error(`${unsafe} staff account(s) require immediate password rotation before launch.`)
   console.log(`PASS: ${staff.length} staff accounts checked against known demonstration passwords.`)
-  console.log('NOTE: This does NOT verify MFA, password uniqueness, breach exposure or account ownership.')
+  console.log('NOTE: This does NOT verify MFA, password uniqueness, breach exposure or who controls each account.')
 }
 main().catch(e => { console.error(e.message); process.exitCode=1 }).finally(()=>prisma.$disconnect())

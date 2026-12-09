@@ -34,10 +34,6 @@ from models import (
     CertificateRelease,
     MassRecord,
     Announcement,
-    CemeterySlot,
-    CemeteryReservation,
-    CemeteryPayment,
-    BurialRecord,
 )
 from document_templates import generate_official_draft, TemplateNotConfiguredError, TemplateDataError
 from certificate_preview import render_preview_png, PreviewUnavailable
@@ -106,14 +102,12 @@ UPLOAD_ROOT = os.path.realpath(os.getenv("SMART_PARISH_UPLOAD_ROOT") or os.path.
 MASS_UPLOAD_FOLDER = os.path.join(UPLOAD_ROOT, "masses")
 
 TRANSCRIPTION_FOLDER = os.path.join(UPLOAD_ROOT, "transcriptions")
-CEMETERY_UPLOAD_FOLDER = os.path.join(UPLOAD_ROOT, "cemetery")
 
 
 
 os.makedirs(MASS_UPLOAD_FOLDER, exist_ok=True)
 
 os.makedirs(TRANSCRIPTION_FOLDER, exist_ok=True)
-os.makedirs(CEMETERY_UPLOAD_FOLDER, exist_ok=True)
 
 
 
@@ -142,15 +136,12 @@ with app.app_context():
 
 MAIN_ADMIN_TYPES = ["baptismal", "confirmation", "marriage"]
 
-BURIAL_ADMIN_TYPES = ["burial", "land_agreement", "ownership"]
-
 
 
 from relationship_claims import claims, enabled as relative_claims_enabled
 from appointments import appointments
 from office_reports import reports
-app.config["PARISH_REPORT_SCOPE"] = {"ADMIN": MAIN_ADMIN_TYPES + BURIAL_ADMIN_TYPES,
-    "STAFF": MAIN_ADMIN_TYPES + BURIAL_ADMIN_TYPES, "BURIAL_ADMIN": BURIAL_ADMIN_TYPES}
+app.config["PARISH_REPORT_SCOPE"] = {"ADMIN": MAIN_ADMIN_TYPES, "STAFF": MAIN_ADMIN_TYPES}
 app.register_blueprint(reports)
 app.register_blueprint(claims)
 app.register_blueprint(appointments)
@@ -164,16 +155,11 @@ PREFIX_MAP = {
 
     "marriage": "MRG",
 
-    "burial": "BRL",
-
-    "land_agreement": "LAG",
-    "ownership": "OWN",
-
 }
 
 # PAYMONGO_CERTIFICATE_V1
 # All prices are in whole PHP pesos. Unconfirmed document prices default to 0 (disabled).
-from parish_fees import PARISH_FEES, CERTIFICATE_COPY_FEES, cemetery_fixed_charge
+from parish_fees import PARISH_FEES, CERTIFICATE_COPY_FEES
 
 # Missing/unspecified certificate prices are deliberately disabled for online checkout.
 CERTIFICATE_BASE_FEES = dict(CERTIFICATE_COPY_FEES)
@@ -187,8 +173,6 @@ FEE_CODES = (
     "baptismal",
     "confirmation",
     "marriage",
-    "ownership",
-    "land_agreement",
     "urgent",
 )
 
@@ -243,11 +227,28 @@ def request_metadata(ids):
     return identities, histories
 
 
+def demo_charge_cents():
+    """Defense demonstration: when PAYMENT_DEMO_CHARGE_PHP is set (1-1000), the
+    parishioner is asked to pay that amount by QR Ph instead of the full fee.
+    The full fee stays on the request; the claim records the amount actually
+    paid, so receipts and reports show both honestly."""
+    value = os.getenv("PAYMENT_DEMO_CHARGE_PHP", "").strip()
+    if value.isdigit() and 1 <= int(value) <= 1000:
+        return int(value) * 100
+    return None
+
+
+def qrph_charge_cents(cert):
+    full = int(cert.total_fee or 0) * 100
+    demo = demo_charge_cents()
+    return min(full, demo) if demo and full > 0 else full
+
+
 def serialize_request(r, metadata=None):
     identities, histories = metadata if metadata is not None else request_metadata([r.id])
     matched_document = None
 
-    if r.matched_document_id and getattr(g, 'user_role', None) in {'STAFF', 'BURIAL_ADMIN'}:
+    if r.matched_document_id and getattr(g, 'user_role', None) in {'STAFF'}:
         source = db.session.get(Document, r.matched_document_id)
         if source:
             matched_document = {
@@ -279,6 +280,8 @@ def serialize_request(r, metadata=None):
     return {
 
         "qrphClaim": qrph_claim,
+        # Amount the parishioner pays now by QR Ph (the demo charge when set).
+        "amountDue": qrph_charge_cents(r) / 100,
 
         "identity": identity,
         "history": histories.get(r.id, []),
@@ -516,7 +519,7 @@ def protect_backend_boundary():
     if request.path == "/api/paymongo/confirm-internal" and g.user_role == "PAYMONGO_WEBHOOK":
         return None
 
-    if g.user_role not in {"USER", "ADMIN", "STAFF", "BURIAL_ADMIN"}:
+    if g.user_role not in {"USER", "ADMIN", "STAFF"}:
 
         return {"error": "Invalid authenticated role"}, 401
 
@@ -546,19 +549,15 @@ def allowed_types_for_current_role():
 
     if role == "ADMIN":
 
-        return MAIN_ADMIN_TYPES + BURIAL_ADMIN_TYPES
+        return MAIN_ADMIN_TYPES
 
     if role == "STAFF":
 
-        return MAIN_ADMIN_TYPES + BURIAL_ADMIN_TYPES
-
-    if role == "BURIAL_ADMIN":
-
-        return BURIAL_ADMIN_TYPES
+        return MAIN_ADMIN_TYPES
 
     if role == "USER":
 
-        return MAIN_ADMIN_TYPES + BURIAL_ADMIN_TYPES
+        return MAIN_ADMIN_TYPES
 
     return []
 
@@ -630,13 +629,13 @@ def can_access_filepath(filepath):
         func.replace(CertificateRequest.draft_file, "\\", "/") == normalized
     )
 
-    if role in {"STAFF", "BURIAL_ADMIN"} and normalized.startswith(("uploads/masses/", "uploads/transcriptions/")):
+    if role in {"STAFF"} and normalized.startswith(("uploads/masses/", "uploads/transcriptions/")):
         return False
 
     # Staff retrieves protected records across both old offices, but not Mass assets.
     if role == "STAFF":
         document = Document.query.filter(document_path_matches).first()
-        if document and document.sacrament_type in MAIN_ADMIN_TYPES + BURIAL_ADMIN_TYPES:
+        if document and document.sacrament_type in MAIN_ADMIN_TYPES:
             return True
         release_request = CertificateRequest.query.filter(request_path_matches).first()
         if release_request is not None:
@@ -647,41 +646,6 @@ def can_access_filepath(filepath):
     # Super Admin may access Homily media only, never certificate files.
     if role == "ADMIN":
         return normalized.startswith(("uploads/masses/", "uploads/transcriptions/"))
-
-    # BURIAL ADMIN
-    if role == "BURIAL_ADMIN":
-
-        document = (
-            Document.query
-            .filter(document_path_matches)
-            .first()
-        )
-
-        if document and document.sacrament_type in BURIAL_ADMIN_TYPES:
-            return True
-
-        release_request = (
-            CertificateRequest.query
-            .filter(
-                request_path_matches,
-                CertificateRequest.sacrament_type.in_(BURIAL_ADMIN_TYPES),
-            )
-            .first()
-        )
-
-        if release_request is not None:
-            return True
-
-        draft_request = (
-            CertificateRequest.query
-            .filter(
-                draft_path_matches,
-                CertificateRequest.sacrament_type.in_(BURIAL_ADMIN_TYPES),
-            )
-            .first()
-        )
-
-        return draft_request is not None
 
     # PARISHIONER / USER
     if role == "USER":
@@ -715,25 +679,13 @@ def can_access_filepath(filepath):
 
 def get_department(sacrament_type):
 
-    if sacrament_type in BURIAL_ADMIN_TYPES:
-
-        return "burial"
-
     return "main"
 
 
 
 def get_allowed_types(scope):
 
-    if scope == "burial":
-
-        return BURIAL_ADMIN_TYPES
-
-    if scope == "main":
-
-        return MAIN_ADMIN_TYPES
-
-    return MAIN_ADMIN_TYPES + BURIAL_ADMIN_TYPES
+    return MAIN_ADMIN_TYPES
 
 
 
@@ -889,7 +841,7 @@ def infer_archive_metadata_from_ocr(text_value):
         # like headings, numbers, or very long sentences.
         for line in lines[:12]:
             if 3 <= len(line) <= 80 and not any(ch.isdigit() for ch in line):
-                if not re.search(r"certificate|church|parish|baptism|marriage|confirmation|burial", line, re.I):
+                if not re.search(r"certificate|church|parish|baptism|marriage|confirmation", line, re.I):
                     result["possibleName"] = line
                     break
 
@@ -1700,7 +1652,7 @@ def api_archive_filled_template(document_id):
 
 @app.route("/api/archive/ocr-preview", methods=["POST"])
 def api_archive_ocr_preview():
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
     if denied:
         return denied
 
@@ -1831,7 +1783,7 @@ def api_health():
 @app.route("/api/archive/upload", methods=["POST"])
 def api_upload_document():
 
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
 
     if denied:
 
@@ -1906,8 +1858,6 @@ def api_upload_document():
 
             return {"error": "Invalid document category"}, 400
 
-        if sacrament_type == "burial":
-            return {"error": "New burial certificate archives are retired. Use Certificate of Ownership for the appropriate document instead."}, 400
 
 
 
@@ -2196,13 +2146,13 @@ def archive_batch_limits():
 
 @app.get("/api/archive/batch-limits")
 def batch_limits():
-    denied = require_roles("STAFF","BURIAL_ADMIN")
+    denied = require_roles("STAFF")
     return denied or archive_batch_limits()
 
 
 @app.get("/api/archive/storage-status")
 def api_archive_storage_status():
-    denied = require_roles("ADMIN", "STAFF", "BURIAL_ADMIN")
+    denied = require_roles("ADMIN", "STAFF")
     if denied:
         return denied
     enabled = private_uploads.enabled()
@@ -2218,7 +2168,7 @@ def api_archive_storage_status():
 
 @app.get("/api/archive/ocr-health")
 def api_archive_ocr_health():
-    denied = require_roles("ADMIN", "STAFF", "BURIAL_ADMIN")
+    denied = require_roles("ADMIN", "STAFF")
     if denied:
         return denied
     available = bool(find_tesseract_executable())
@@ -2231,7 +2181,7 @@ def api_archive_ocr_health():
 
 def api_archive_stats():
 
-    denied = require_roles("ADMIN", "STAFF", "BURIAL_ADMIN")
+    denied = require_roles("ADMIN", "STAFF")
 
     if denied:
 
@@ -2271,10 +2221,6 @@ def api_archive_stats():
 
         "confirmation": count_type("confirmation"),
 
-        "burial": count_type("burial"),
-
-        "landAgreement": count_type("land_agreement"),
-
         "generatedCertificates": Document.query.filter(
 
             Document.active == True,
@@ -2295,7 +2241,7 @@ def api_archive_stats():
 
 def api_archive_documents():
 
-    denied = require_roles("ADMIN", "STAFF", "BURIAL_ADMIN")
+    denied = require_roles("ADMIN", "STAFF")
 
     if denied:
 
@@ -2381,7 +2327,7 @@ def api_archive_documents():
 
 def api_archive_documents_by_type(sacrament_type):
 
-    denied = require_roles("ADMIN", "STAFF", "BURIAL_ADMIN")
+    denied = require_roles("ADMIN", "STAFF")
 
     if denied:
 
@@ -2508,7 +2454,7 @@ def api_audit_logs():
 
 @app.get("/api/requests/<int:request_id>/identity-proof")
 def read_identity_proof(request_id):
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
     if denied:
         return denied
     record = db.session.get(CertificateRequest, request_id)
@@ -2539,7 +2485,7 @@ LOOKUP_HOURLY_LIMIT, LOOKUP_DAILY_LIMIT = 10, 30
 @app.route("/api/requests/<int:request_id>/lookup-suggestion", methods=["POST"])
 def api_reject_lookup_suggestion(request_id):
     """Staff reject the record Find My Record suggested; audited. Accepting uses select-record."""
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
     if denied:
         return denied
     cert_request = db.session.get(CertificateRequest, request_id)
@@ -2847,14 +2793,9 @@ def api_create_request():
 
 
 
-        if sacrament_type == "burial":
-            return {"error": "Burial certificate requests are no longer offered. Select Certificate of Ownership instead."}, 400
-
         if sacrament_type not in (
 
             MAIN_ADMIN_TYPES
-
-            + BURIAL_ADMIN_TYPES
 
         ):
 
@@ -2869,8 +2810,7 @@ def api_create_request():
 
 
         # Parent names belong to the requested sacramental record, not the
-        # account holder. Cemetery agreements and ownership records do not
-        # require parent names. Treat unused client fields as non-authoritative.
+        # account holder. Marriage records do not require parent names. Treat unused client fields as non-authoritative.
         parents = {"motherFullName": None, "fatherFullName": None}
         if sacrament_type in {"baptismal", "confirmation"}:
             for key in ("motherFullName", "fatherFullName"):
@@ -2883,22 +2823,6 @@ def api_create_request():
                     return {"error": f"{label} full name of the person on the record must contain 2–150 characters using letters, spaces, apostrophes, periods or hyphens."}, 400
                 parents[key] = name
 
-        # A request for an existing land agreement/copy is not a new
-        # cemetery-lot application and MUST NOT depend on the lot-list API.
-        # New-lot inquiries remain advisory and require a currently
-        # available lot; the office alone verifies terms/approval.
-        purpose_name = purpose.split(" | Notes:", 1)[0].strip()
-        if sacrament_type == "land_agreement" and purpose_name == "Apply for Cemetery Lot Agreement":
-            try:
-                requested_slot_id = int(data.get("cemeterySlotId"))
-            except (TypeError, ValueError):
-                return {"error": "Choose a currently available cemetery lot for a new agreement inquiry."}, 400
-            selected_slot = db.session.get(CemeterySlot, requested_slot_id)
-            if not selected_slot or not selected_slot.active or selected_slot.status != "AVAILABLE":
-                return {"error": "That cemetery lot is no longer available. Refresh the list."}, 409
-            record_details = f"Lot inquiry: {selected_slot.slot_code} (slot #{selected_slot.id})"
-
-        
         if os.getenv("PARISH_PORTAL_SETTINGS") == "enabled":
             options = db.session.scalar(text("SELECT choices FROM purpose_catalog WHERE category=:category"), {"category":sacrament_type})
             if not options or purpose.split(" | Notes:", 1)[0].strip() not in options:
@@ -2930,7 +2854,7 @@ def api_create_request():
 
 
         claim_id = None
-        if relative_claims_enabled() and sacrament_type != "land_agreement" and (
+        if relative_claims_enabled() and (
             person_name.casefold() != requester_name.casefold() or data.get("claimId")
         ):
             raw = data.get("claimId")
@@ -3201,8 +3125,6 @@ def api_get_requests():
 
         elif role in {
 
-            "BURIAL_ADMIN",
-
             "STAFF",
 
         }:
@@ -3386,7 +3308,7 @@ def api_get_single_request(request_id):
         if cert_request.requester_user_id != user_id:
             return {"error": "Forbidden"}, 403
 
-    elif role in {"STAFF", "BURIAL_ADMIN"}:
+    elif role in {"STAFF"}:
         if not staff_can_access_request(cert_request):
             return {"error": "Forbidden"}, 403
 
@@ -3406,7 +3328,7 @@ def api_demo_pay_request(request_id):
 
 @app.route("/api/requests/<int:request_id>/status", methods=["PATCH"])
 def api_update_request_status(request_id):
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
 
     if denied:
         return denied
@@ -3546,7 +3468,7 @@ def _physical_release_record(cert_request, data):
 @app.route("/api/requests/<int:request_id>/select-record", methods=["PATCH"])
 @app.route("/api/requests/<int:request_id>/attach-document", methods=["PATCH"])
 def api_select_source_record(request_id):
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
 
     if denied:
         return denied
@@ -3580,9 +3502,7 @@ def api_select_source_record(request_id):
             return {"error": "Forbidden document"}, 403
 
         permitted_source_types = (
-            {"ownership", "land_agreement"}
-            if cert_request.sacrament_type == "ownership"
-            else {cert_request.sacrament_type}
+            {cert_request.sacrament_type}
         )
         if document.sacrament_type not in permitted_source_types:
             return {
@@ -3644,7 +3564,7 @@ def api_select_source_record(request_id):
 
 @app.route("/api/requests/<int:request_id>/release-document", methods=["POST"])
 def api_upload_release_document(request_id):
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
 
     if denied:
         return denied
@@ -3734,7 +3654,7 @@ def api_upload_release_document(request_id):
 
 @app.route("/api/requests/<int:request_id>/generate-document", methods=["POST"])
 def api_generate_release_document(request_id):
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
     if denied:
         return denied
 
@@ -3814,7 +3734,7 @@ def api_download_request_document(request_id):
         if not user_id or cert_request.requester_user_id != user_id:
             return {"error": "Forbidden"}, 403
         return {"error": "The official certificate is released on paper at the parish office. Use View preview to see a copy marked FOR VIEWING ONLY."}, 403
-    elif role in {"STAFF", "BURIAL_ADMIN"}:
+    elif role in {"STAFF"}:
         if not staff_can_access_request(cert_request):
             return {"error": "Forbidden"}, 403
     else:
@@ -3852,7 +3772,7 @@ def api_request_preview(request_id):
     """Watermarked, reduced-resolution PNG: FOR VIEWING ONLY, never official.
 
     Available after Staff mark the certificate Ready (Staff authorisation)
-    and a verified real payment exists. Same ownership checks as before.
+    and a verified real payment exists. Same access checks as before.
     """
     cert_request = db.session.get(CertificateRequest, request_id)
     if not cert_request:
@@ -3864,7 +3784,7 @@ def api_request_preview(request_id):
         if (cert_request.status not in PREVIEW_STATUSES or cert_request.payment_status != "Paid"
                 or _payment_is_test_only(cert_request)):
             return {"error": "A preview is available after payment is verified and Staff mark the certificate ready."}, 403
-    elif role in {"STAFF", "BURIAL_ADMIN"}:
+    elif role in {"STAFF"}:
         if not staff_can_access_request(cert_request):
             return {"error": "Forbidden"}, 403
     else:
@@ -3892,7 +3812,7 @@ def api_request_preview(request_id):
 @app.route("/api/requests/<int:request_id>/release-record", methods=["GET"])
 def api_request_release_record(request_id):
     """Staff view of who physically received the certificate."""
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
     if denied:
         return denied
     cert_request = db.session.get(CertificateRequest, request_id)
@@ -4094,8 +4014,9 @@ def api_create_mass():
             file.stream.seek(0, os.SEEK_END)
             media_bytes = file.stream.tell()
             file.stream.seek(0)
-            if media_bytes <= 0 or media_bytes > 80 * 1024 * 1024:
-                return {"error": "Maximum media upload size is 80 MB. Use a YouTube link for longer recordings."}, 413
+            max_mb = int(os.getenv("MASS_UPLOAD_MAX_MB", "120"))
+            if media_bytes <= 0 or media_bytes > max_mb * 1024 * 1024:
+                return {"error": f"Maximum media upload size is {max_mb} MB. Use a YouTube link for longer recordings."}, 413
 
             relative_folder = "uploads/masses"
 
@@ -5066,633 +4987,6 @@ def api_restore_document(document_id):
 
 
 
-# ---------------------------------------------------------------------------
-# Burial / cemetery management
-# ---------------------------------------------------------------------------
-
-CEMETERY_SLOT_STATUSES = {"AVAILABLE", "RESERVED", "OCCUPIED"}
-CEMETERY_LOT_TYPES = {"LAWN_LOT", "MAUSOLEUM", "MULTI_LEVEL_TOMB", "OSSUARY", "OTHER"}
-CEMETERY_PAYMENT_PLANS = {"CASH", "DOWNPAYMENT", "INSTALLMENT"}
-CEMETERY_PAYMENT_TYPES = {
-    "RESERVATION_FEE",
-    "DOWN_PAYMENT",
-    "INSTALLMENT",
-    "FULL_PAYMENT",
-    "PERPETUAL_DUES",
-    "OPENING_PERMIT",
-    "INTERMENT_FEE",
-    "OTHER",
-}
-
-
-def _cemetery_only():
-    return require_roles("BURIAL_ADMIN")
-
-
-def _safe_int(value, default=0, minimum=0):
-    try:
-        number = int(value)
-    except (TypeError, ValueError):
-        number = default
-    return max(number, minimum)
-
-
-LOT_PAYMENT_TYPES = {"RESERVATION_FEE", "DOWN_PAYMENT", "INSTALLMENT", "FULL_PAYMENT"}
-
-
-def _reservation_amount_paid(reservation):
-    # Separate lot purchase payments from perpetual dues/interment charges.
-    return sum((payment.amount or 0) for payment in reservation.payments
-               if payment.payment_type in LOT_PAYMENT_TYPES)
-
-
-def _reservation_balance(reservation):
-    return max((reservation.total_price or 0) - _reservation_amount_paid(reservation), 0)
-
-
-def serialize_cemetery_slot(slot):
-    active_burials = [b for b in slot.burials if b.status == "ACTIVE"]
-    latest_reservation = None
-    if slot.reservations:
-        latest_reservation = sorted(slot.reservations, key=lambda item: item.id, reverse=True)[0]
-
-    return {
-        "id": slot.id,
-        "section": slot.section,
-        "block": slot.block,
-        "lotNumber": slot.lot_number,
-        "slotCode": slot.slot_code,
-        "lotType": slot.lot_type,
-        "status": slot.status,
-        "rightsHolderName": slot.rights_holder_name,
-        "rightsHolderAddress": slot.rights_holder_address,
-        "rightsHolderContact": slot.rights_holder_contact,
-        "mapLabel": slot.map_label,
-        "notes": slot.notes,
-        "burialCount": len(active_burials),
-        "burials": [
-            {
-                "id": burial.id,
-                "deceasedName": burial.deceased_name,
-                "burialDate": burial.burial_date,
-            }
-            for burial in active_burials
-        ],
-        "latestReservationId": latest_reservation.id if latest_reservation else None,
-        "createdAt": slot.created_at.isoformat() if slot.created_at else None,
-        "updatedAt": slot.updated_at.isoformat() if slot.updated_at else None,
-    }
-
-
-def serialize_cemetery_payment(payment):
-    return {
-        "id": payment.id,
-        "reservationId": payment.reservation_id,
-        "amount": payment.amount,
-        "paymentType": payment.payment_type,
-        "paymentMethod": payment.payment_method,
-        "receiptNumber": payment.receipt_number,
-        "paymentDate": payment.payment_date,
-        "notes": payment.notes,
-        "recordedBy": payment.recorded_by,
-        "createdAt": payment.created_at.isoformat() if payment.created_at else None,
-    }
-
-
-def serialize_cemetery_reservation(reservation, include_payments=True):
-    amount_paid = _reservation_amount_paid(reservation)
-    balance = _reservation_balance(reservation)
-    if balance == 0 and reservation.total_price > 0:
-        payment_status = "FULLY_PAID"
-    elif amount_paid > 0:
-        payment_status = "PARTIALLY_PAID"
-    else:
-        payment_status = "UNPAID"
-
-    return {
-        "id": reservation.id,
-        "raNumber": reservation.ra_number,
-        "reservationDate": reservation.reservation_date,
-        "buyerName": reservation.buyer_name,
-        "buyerAddress": reservation.buyer_address,
-        "buyerContact": reservation.buyer_contact,
-        "civilStatus": reservation.civil_status,
-        "spouseName": reservation.spouse_name,
-        "slotId": reservation.slot_id,
-        "slot": serialize_cemetery_slot(reservation.slot) if reservation.slot else None,
-        "paymentPlan": reservation.payment_plan,
-        "totalPrice": reservation.total_price,
-        "reservationFee": reservation.reservation_fee,
-        "requiredDownPayment": reservation.required_down_payment,
-        "termMonths": reservation.term_months,
-        "monthlyAmortization": reservation.monthly_amortization,
-        "dueDate": reservation.due_date,
-        "status": reservation.status,
-        "paymentStatus": payment_status,
-        "amountPaid": amount_paid,
-        "balance": balance,
-        "contractFile": reservation.contract_file,
-        "notes": reservation.notes,
-        "payments": [serialize_cemetery_payment(p) for p in sorted(reservation.payments, key=lambda x: x.id, reverse=True)] if include_payments else [],
-        "createdAt": reservation.created_at.isoformat() if reservation.created_at else None,
-        "updatedAt": reservation.updated_at.isoformat() if reservation.updated_at else None,
-    }
-
-
-def serialize_burial_record(record):
-    details = {}
-    if record.deceased_details:
-        try:
-            details = json.loads(record.deceased_details)
-        except (TypeError, json.JSONDecodeError):
-            details = {}
-    return {
-        "id": record.id,
-        "slotId": record.slot_id,
-        "slot": serialize_cemetery_slot(record.slot) if record.slot else None,
-        "deceasedName": record.deceased_name,
-        "burialDate": record.burial_date,
-        "deathCertificateNumber": record.death_certificate_number,
-        "deathCertificateFile": record.death_certificate_file,
-        "burialPermitFile": record.burial_permit_file,
-        "authorizationFile": record.authorization_file,
-        "deceasedDetails": details,
-        "notes": record.notes,
-        "status": record.status,
-        "createdAt": record.created_at.isoformat() if record.created_at else None,
-        "updatedAt": record.updated_at.isoformat() if record.updated_at else None,
-    }
-
-
-def _save_cemetery_upload(file, subfolder, prefix):
-    if not file or not getattr(file, "filename", None):
-        return None
-    filename = secure_filename(file.filename)
-    if not filename:
-        raise ValueError("Invalid uploaded filename")
-    extension = os.path.splitext(filename)[1].lower()
-    allowed = {".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx"}
-    if extension not in allowed:
-        raise ValueError("Only PDF, image, DOC, and DOCX files are allowed.")
-    # Check the real content, not only the name (e.g. "permit.pdf" that is not a PDF).
-    file.stream.seek(0)
-    data = file.stream.read(25 * 1024 * 1024 + 1)
-    if len(data) > 25 * 1024 * 1024:
-        raise ValueError("Files must be 25 MB or smaller.")
-    if not document_matches(extension, data[:16], data):
-        raise ValueError("The file content does not match its type. Upload a real PDF, JPG, PNG, DOC or DOCX.")
-    file.stream.seek(0)
-    relative_folder = f"uploads/cemetery/{subfolder}"
-    physical_folder = backend_storage_path(relative_folder)
-    os.makedirs(physical_folder, exist_ok=True)
-    timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S%f")
-    stored_name = f"{prefix}_{timestamp}{extension}"
-    relative_path = f"{relative_folder}/{stored_name}"
-    file.save(backend_storage_path(relative_path))
-    private_uploads.preserve(relative_path, backend_storage_path(relative_path))
-    return relative_path
-
-
-@app.route("/api/cemetery/map", methods=["GET"])
-def api_cemetery_map():
-    denied = _cemetery_only()
-    if denied:
-        return denied
-    filename = "site_master_plan_reference.png"
-    physical = os.path.join(CEMETERY_UPLOAD_FOLDER, filename)
-    if not os.path.isfile(physical):
-        return {"error": "Cemetery reference map has not been uploaded yet."}, 404
-    return send_from_directory(CEMETERY_UPLOAD_FOLDER, filename, as_attachment=False)
-
-
-@app.route("/api/cemetery/dashboard", methods=["GET"])
-def api_cemetery_dashboard():
-    denied = _cemetery_only()
-    if denied:
-        return denied
-
-    slots = CemeterySlot.query.filter_by(active=True).all()
-    reservations = CemeteryReservation.query.order_by(CemeteryReservation.id.desc()).all()
-    burials = BurialRecord.query.filter_by(status="ACTIVE").all()
-    payments = CemeteryPayment.query.order_by(CemeteryPayment.id.desc()).limit(8).all()
-
-    outstanding = sum(_reservation_balance(r) for r in reservations if r.status == "ACTIVE")
-    partially_paid = sum(1 for r in reservations if 0 < _reservation_amount_paid(r) < (r.total_price or 0))
-    unpaid = sum(1 for r in reservations if _reservation_amount_paid(r) == 0 and (r.total_price or 0) > 0)
-    today_text = datetime.utcnow().date().isoformat()
-    overdue = sum(
-        1
-        for r in reservations
-        if r.status == "ACTIVE"
-        and r.due_date
-        and r.due_date < today_text
-        and _reservation_balance(r) > 0
-    )
-
-    return {
-        "counts": {
-            "totalSlots": len(slots),
-            "availableSlots": sum(1 for s in slots if s.status == "AVAILABLE"),
-            "reservedSlots": sum(1 for s in slots if s.status == "RESERVED"),
-            "occupiedSlots": sum(1 for s in slots if s.status == "OCCUPIED"),
-            "activeReservations": sum(1 for r in reservations if r.status == "ACTIVE"),
-            "burialRecords": len(burials),
-            "partiallyPaid": partially_paid,
-            "unpaid": unpaid,
-            "overdue": overdue,
-            "outstandingBalance": outstanding,
-        },
-        "recentPayments": [serialize_cemetery_payment(p) for p in payments],
-        "recentReservations": [serialize_cemetery_reservation(r, include_payments=False) for r in reservations[:5]],
-    }, 200
-
-
-@app.route("/api/user/cemetery/available-slots", methods=["GET"])
-def api_user_available_cemetery_slots():
-    """Return a deliberately small, non-sensitive view of available burial lots."""
-    denied = require_roles("USER")
-    if denied:
-        return denied
-    slots = (
-        CemeterySlot.query
-        .filter_by(active=True, status="AVAILABLE")
-        .order_by(CemeterySlot.section, CemeterySlot.block, CemeterySlot.lot_number)
-        .all()
-    )
-    return {
-        "slots": [
-            {
-                "id": slot.id,
-                "slotCode": slot.slot_code,
-                "section": slot.section,
-                "block": slot.block,
-                "lotNumber": slot.lot_number,
-                "lotType": slot.lot_type,
-                "mapLabel": slot.map_label,
-            }
-            for slot in slots
-        ]
-    }, 200
-
-
-@app.route("/api/cemetery/slots", methods=["GET", "POST"])
-def api_cemetery_slots():
-    denied = _cemetery_only()
-    if denied:
-        return denied
-
-    if request.method == "GET":
-        q = (request.args.get("q") or "").strip()
-        status = (request.args.get("status") or "").strip().upper()
-        query = CemeterySlot.query.filter_by(active=True)
-        if status in CEMETERY_SLOT_STATUSES:
-            query = query.filter(CemeterySlot.status == status)
-        if q:
-            like = f"%{q}%"
-            query = query.filter(
-                (CemeterySlot.slot_code.ilike(like))
-                | (CemeterySlot.lot_number.ilike(like))
-                | (CemeterySlot.block.ilike(like))
-                | (CemeterySlot.section.ilike(like))
-                | (CemeterySlot.rights_holder_name.ilike(like))
-            )
-        slots = query.order_by(CemeterySlot.section, CemeterySlot.block, CemeterySlot.lot_number).all()
-        return {"slots": [serialize_cemetery_slot(slot) for slot in slots]}, 200
-
-    data = request.get_json(silent=True) or {}
-    lot_number = (data.get("lotNumber") or "").strip()
-    block = (data.get("block") or "").strip() or None
-    section = (data.get("section") or "").strip() or None
-    lot_type = (data.get("lotType") or "LAWN_LOT").strip().upper()
-    slot_code = (data.get("slotCode") or "").strip()
-    if not lot_number:
-        return {"error": "Lot number is required."}, 400
-    if lot_type not in CEMETERY_LOT_TYPES:
-        return {"error": "Invalid lot type."}, 400
-    if not slot_code:
-        slot_code = "-".join(part for part in [section, block, lot_number] if part) or f"LOT-{lot_number}"
-    existing = CemeterySlot.query.filter_by(slot_code=slot_code).first()
-    if existing:
-        return {"error": "That cemetery slot code already exists."}, 409
-
-    slot = CemeterySlot(
-        section=section,
-        block=block,
-        lot_number=lot_number,
-        slot_code=slot_code,
-        lot_type=lot_type,
-        status="AVAILABLE",
-        map_label=(data.get("mapLabel") or "").strip() or None,
-        notes=(data.get("notes") or "").strip() or None,
-    )
-    db.session.add(slot)
-    db.session.commit()
-    return {"message": "Cemetery slot created.", "slot": serialize_cemetery_slot(slot)}, 201
-
-
-@app.route("/api/cemetery/slots/<int:slot_id>", methods=["PATCH"])
-def api_update_cemetery_slot(slot_id):
-    denied = _cemetery_only()
-    if denied:
-        return denied
-    slot = db.session.get(CemeterySlot, slot_id)
-    if not slot or not slot.active:
-        return {"error": "Cemetery slot not found."}, 404
-    data = request.get_json(silent=True) or {}
-    if "status" in data:
-        status = str(data.get("status") or "").upper()
-        if status not in CEMETERY_SLOT_STATUSES:
-            return {"error": "Invalid slot status."}, 400
-        slot.status = status
-    for attr, key, limit in [
-        ("rights_holder_name", "rightsHolderName", 200),
-        ("rights_holder_address", "rightsHolderAddress", 500),
-        ("rights_holder_contact", "rightsHolderContact", 100),
-        ("map_label", "mapLabel", 120),
-        ("notes", "notes", 1000),
-    ]:
-        if key in data:
-            setattr(slot, attr, (str(data.get(key) or "").strip()[:limit] or None))
-    db.session.commit()
-    return {"message": "Cemetery slot updated.", "slot": serialize_cemetery_slot(slot)}, 200
-
-
-@app.route("/api/cemetery/reservations", methods=["GET", "POST"])
-def api_cemetery_reservations():
-    denied = _cemetery_only()
-    if denied:
-        return denied
-
-    if request.method == "GET":
-        q = (request.args.get("q") or "").strip()
-        query = CemeteryReservation.query
-        if q:
-            like = f"%{q}%"
-            query = query.join(CemeterySlot).filter(
-                (CemeteryReservation.buyer_name.ilike(like))
-                | (CemeteryReservation.ra_number.ilike(like))
-                | (CemeterySlot.slot_code.ilike(like))
-                | (CemeterySlot.lot_number.ilike(like))
-            )
-        reservations = query.order_by(CemeteryReservation.id.desc()).all()
-        return {"reservations": [serialize_cemetery_reservation(r) for r in reservations]}, 200
-
-    data = request.get_json(silent=True) or {}
-    buyer_name = (data.get("buyerName") or "").strip()
-    slot_id = _safe_int(data.get("slotId"), 0)
-    if not buyer_name:
-        return {"error": "Buyer name is required."}, 400
-    slot = db.session.get(CemeterySlot, slot_id, with_for_update=True)
-    if not slot or not slot.active:
-        return {"error": "Select a valid cemetery slot."}, 400
-    if slot.status != "AVAILABLE":
-        return {"error": "The selected cemetery slot is not available."}, 409
-
-    plan = str(data.get("paymentPlan") or "CASH").upper()
-    if plan not in CEMETERY_PAYMENT_PLANS:
-        return {"error": "Invalid payment plan."}, 400
-
-    total_price = _safe_int(data.get("totalPrice"))
-    reservation_fee = _safe_int(data.get("reservationFee"))
-    down_payment = _safe_int(data.get("requiredDownPayment"))
-    term_months = _safe_int(data.get("termMonths"))
-    if total_price <= 0:
-        return {"error": "Lot price must be greater than zero."}, 400
-    if reservation_fee > total_price or down_payment > total_price:
-        return {"error": "Reservation fee/down payment cannot exceed lot price."}, 400
-    if plan == "INSTALLMENT" and term_months <= 0:
-        return {"error": "Installment plans require a positive term in months."}, 400
-    if plan == "DOWNPAYMENT" and down_payment <= 0:
-        return {"error": "Down payment plan requires a positive down payment."}, 400
-
-    ra_number = (data.get("raNumber") or "").strip() or None
-    if ra_number and CemeteryReservation.query.filter_by(ra_number=ra_number).first():
-        return {"error": "That R.A. number already exists."}, 409
-
-    reservation = CemeteryReservation(
-        ra_number=ra_number,
-        reservation_date=(data.get("reservationDate") or "").strip() or None,
-        buyer_name=buyer_name,
-        buyer_address=(data.get("buyerAddress") or "").strip() or None,
-        buyer_contact=(data.get("buyerContact") or "").strip() or None,
-        civil_status=(data.get("civilStatus") or "").strip() or None,
-        spouse_name=(data.get("spouseName") or "").strip() or None,
-        slot_id=slot.id,
-        payment_plan=plan,
-        total_price=total_price,
-        reservation_fee=reservation_fee,
-        required_down_payment=down_payment if plan != "CASH" else 0,
-        term_months=term_months if plan == "INSTALLMENT" else None,
-        monthly_amortization=_safe_int(data.get("monthlyAmortization"), 0) or None,
-        due_date=(data.get("dueDate") or "").strip() or None,
-        notes=(data.get("notes") or "").strip() or None,
-        status="ACTIVE",
-    )
-    slot.status = "RESERVED"
-    slot.rights_holder_name = buyer_name
-    slot.rights_holder_address = reservation.buyer_address
-    slot.rights_holder_contact = reservation.buyer_contact
-    db.session.add(reservation)
-    db.session.commit()
-    return {"message": "Reservation created.", "reservation": serialize_cemetery_reservation(reservation)}, 201
-
-
-@app.route("/api/cemetery/reservations/<int:reservation_id>/contract", methods=["POST"])
-def api_upload_cemetery_contract(reservation_id):
-    denied = _cemetery_only()
-    if denied:
-        return denied
-    reservation = db.session.get(CemeteryReservation, reservation_id)
-    if not reservation:
-        return {"error": "Reservation not found."}, 404
-    file = request.files.get("file")
-    try:
-        path = _save_cemetery_upload(file, f"reservations/{reservation_id}", "contract")
-    except ValueError as error:
-        return {"error": str(error)}, 400
-    if not path:
-        return {"error": "Choose a contract image or document."}, 400
-    reservation.contract_file = path
-    db.session.commit()
-    return {"message": "Contract uploaded.", "reservation": serialize_cemetery_reservation(reservation)}, 200
-
-
-@app.route("/api/cemetery/reservations/<int:reservation_id>/payments", methods=["POST"])
-def api_add_cemetery_payment(reservation_id):
-    denied = _cemetery_only()
-    if denied:
-        return denied
-    reservation = db.session.get(CemeteryReservation, reservation_id)
-    if not reservation:
-        return {"error": "Reservation not found."}, 404
-    data = request.get_json(silent=True) or {}
-    amount = _safe_int(data.get("amount"))
-    if amount <= 0:
-        return {"error": "Payment amount must be greater than zero."}, 400
-    payment_type = str(data.get("paymentType") or "INSTALLMENT").upper()
-    if payment_type not in CEMETERY_PAYMENT_TYPES:
-        return {"error": "Invalid payment type."}, 400
-    # The approved opening permit / yearly dues prices are enforced on the
-    # server. This is a staff-recorded payment, NOT a PayMongo confirmation.
-    try:
-        years = data.get("duesYears")
-        if years is not None and (isinstance(years, bool) or
-                                  not isinstance(years, (int, str)) or
-                                  not str(years).isdigit()):
-            raise ValueError("Enter a whole number of dues years.")
-        years = int(years) if years is not None else None
-        fixed_charge = cemetery_fixed_charge(payment_type, years)
-    except ValueError as exc:
-        return {"error": str(exc)}, 400
-    if fixed_charge is not None and amount != fixed_charge[0]:
-        return {"error": f"Official {payment_type.replace('_', ' ').title()} is PHP {fixed_charge[0]:,}."}, 400
-    current_balance = _reservation_balance(reservation)
-    if payment_type in LOT_PAYMENT_TYPES and amount > current_balance:
-        return {"error": f"Lot payment exceeds the remaining balance of PHP {current_balance:,}."}, 400
-
-    payment = CemeteryPayment(
-        reservation=reservation,
-        amount=amount,
-        payment_type=payment_type,
-        payment_method=str(data.get("paymentMethod") or "CASH").upper()[:50],
-        receipt_number=(data.get("receiptNumber") or "").strip() or None,
-        payment_date=(data.get("paymentDate") or "").strip() or datetime.utcnow().date().isoformat(),
-        notes=((f"Dues years: {years}. " if payment_type == "PERPETUAL_DUES" else "") +
-               str(data.get("notes") or "").strip()).strip() or None,
-        recorded_by=getattr(g, "user_email", None) or "Burial Admin",
-    )
-    db.session.add(payment)
-    db.session.flush()
-    if _reservation_balance(reservation) == 0 and reservation.total_price > 0:
-        reservation.status = "COMPLETED"
-    db.session.commit()
-    return {
-        "message": "Payment recorded.",
-        "payment": serialize_cemetery_payment(payment),
-        "reservation": serialize_cemetery_reservation(reservation),
-    }, 201
-
-
-@app.route("/api/cemetery/payments", methods=["GET"])
-def api_cemetery_payments():
-    denied = _cemetery_only()
-    if denied:
-        return denied
-    reservation_id = _safe_int(request.args.get("reservationId"), 0)
-    query = CemeteryPayment.query
-    if reservation_id:
-        query = query.filter_by(reservation_id=reservation_id)
-    payments = query.order_by(CemeteryPayment.id.desc()).all()
-    return {"payments": [serialize_cemetery_payment(p) for p in payments]}, 200
-
-
-@app.route("/api/cemetery/burials", methods=["GET", "POST"])
-def api_cemetery_burials():
-    # STAFF may inspect historical burial documents, not create cemetery
-    # records or manage slots, reservations and financial accounts.
-    if request.method == "GET":
-        denied = require_roles("STAFF", "BURIAL_ADMIN")
-        if denied:
-            return denied
-    else:
-        denied = _cemetery_only()
-        if denied:
-            return denied
-
-    if request.method == "GET":
-        q = (request.args.get("q") or "").strip()
-        query = BurialRecord.query.filter(BurialRecord.status == "ACTIVE")
-        if q:
-            like = f"%{q}%"
-            query = query.join(CemeterySlot).filter(
-                (BurialRecord.deceased_name.ilike(like))
-                | (BurialRecord.death_certificate_number.ilike(like))
-                | (CemeterySlot.slot_code.ilike(like))
-                | (CemeterySlot.lot_number.ilike(like))
-                | (CemeterySlot.rights_holder_name.ilike(like))
-            )
-        records = query.order_by(BurialRecord.id.desc()).all()
-        return {"burials": [serialize_burial_record(record) for record in records]}, 200
-
-    form = request.form
-    deceased_name = (form.get("deceased_name") or "").strip()
-    slot_id = _safe_int(form.get("slot_id"), 0)
-    if not deceased_name:
-        return {"error": "Deceased name is required."}, 400
-    slot = db.session.get(CemeterySlot, slot_id, with_for_update=True)
-    if not slot or not slot.active:
-        return {"error": "Select a valid cemetery slot."}, 400
-
-    try:
-        death_certificate_file = _save_cemetery_upload(
-            request.files.get("death_certificate"),
-            f"burials/{slot.id}",
-            "death_certificate",
-        )
-        burial_permit_file = _save_cemetery_upload(
-            request.files.get("burial_permit"),
-            f"burials/{slot.id}",
-            "burial_permit",
-        )
-        authorization_file = _save_cemetery_upload(
-            request.files.get("authorization"),
-            f"burials/{slot.id}",
-            "authorization",
-        )
-    except ValueError as error:
-        return {"error": str(error)}, 400
-
-    # Reusing an already occupied niche/lot is allowed only when staff uploads
-    # an authorization document, matching the client interview workflow.
-    existing_active_burials = [b for b in slot.burials if b.status == "ACTIVE"]
-    if existing_active_burials and not authorization_file:
-        return {
-            "error": "This slot already has a burial record. Upload an authorization document before adding another interment."
-        }, 400
-
-    details = {}
-    raw_details = form.get("deceased_details")
-    if raw_details:
-        try:
-            details = json.loads(raw_details)
-        except json.JSONDecodeError:
-            return {"error": "Invalid deceased details data."}, 400
-
-    record = BurialRecord(
-        slot_id=slot.id,
-        deceased_name=deceased_name,
-        burial_date=(form.get("burial_date") or "").strip() or None,
-        death_certificate_number=(form.get("death_certificate_number") or "").strip() or None,
-        death_certificate_file=death_certificate_file,
-        burial_permit_file=burial_permit_file,
-        authorization_file=authorization_file,
-        deceased_details=json.dumps(details, ensure_ascii=False) if details else None,
-        notes=(form.get("notes") or "").strip() or None,
-        status="ACTIVE",
-    )
-    slot.status = "OCCUPIED"
-    db.session.add(record)
-    db.session.commit()
-    return {"message": "Burial record created.", "burial": serialize_burial_record(record)}, 201
-
-
-@app.route("/api/cemetery/files/<path:filepath>", methods=["GET"])
-def api_cemetery_file(filepath):
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
-    if denied:
-        return denied
-    normalized = normalize_path(filepath)
-    if not normalized.startswith("uploads/cemetery/"):
-        return {"error": "Forbidden"}, 403
-    physical = readable_upload(normalized)
-    if not os.path.isfile(physical):
-        return {"error": "File not found."}, 404
-    return send_from_directory(os.path.dirname(physical), os.path.basename(physical), as_attachment=False, download_name=posixpath.basename(filepath))
-
-
-
-
-
 @app.route("/api/requests/pricing", methods=["GET", "PATCH"])
 def certificate_pricing():
     if request.method == "PATCH":
@@ -5777,7 +5071,7 @@ def certificate_pricing():
                 "error": "Unable to save certificate prices."
             }, 500
 
-    denied = require_roles("USER", "ADMIN", "BURIAL_ADMIN")
+    denied = require_roles("USER", "ADMIN")
     if denied:
         return denied
 
@@ -5807,8 +5101,8 @@ def certificate_pricing():
         "onlineCheckoutConfigured": online_checkout_configured,
         # Real-money QR Ph paid to the parish's own code, confirmed by Staff.
         "manualQrphAvailable": qrph_code_configured(),
+        "demoChargePhp": (demo_charge_cents() or 0) // 100,
         "serviceFees": PARISH_FEES["sacramentalServices"],
-        "cemeteryFees": PARISH_FEES["cemetery"],
         "note": PARISH_FEES["notes"],
         "onlineCheckoutAvailableFor": [
             "baptismal",
@@ -5846,7 +5140,7 @@ def _paymongo_mode():
         # The approval must match the fees actually charged: the ones published
         # in the fee editor (database), not the starter catalog in config/.
         published = get_certificate_fees()
-        for category in ('BAPTISMAL', 'CONFIRMATION', 'MARRIAGE', 'OWNERSHIP', 'LAND_AGREEMENT', 'URGENT'):
+        for category in ('BAPTISMAL', 'CONFIRMATION', 'MARRIAGE', 'URGENT'):
             value = os.getenv('CERT_FEE_' + category)
             if value is None or not value.isdigit():
                 raise ValueError('All live certificate fees must be explicitly configured, including unpriced categories as 0.')
@@ -6008,7 +5302,7 @@ def api_reconcile_test_payment(request_id):
     approved, unreleased request. Historical PayMongo test ledger rows remain
     untouched; the previous checkout reference is retained in AuditLog.
     """
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
     if denied:
         return denied
     payload = request.get_json(silent=True) or {}
@@ -6065,7 +5359,7 @@ def api_reconcile_test_payment(request_id):
 @app.route("/api/requests/cash-capability", methods=["GET"])
 def api_cash_receipt_capability():
     """Read-only Staff capability check. No receipt or database state is changed."""
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
     if denied:
         return denied
     if os.getenv("PARISH_CASH_RECEIPTS") != "enabled":
@@ -6092,7 +5386,7 @@ def api_record_cash_receipt(request_id):
     Requires deploy/migrations/20261122_cash_receipts.sql. Receipt entry never
     updates or deletes a previous ledger row; a reversal is a NEW negative row.
     """
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
     if denied:
         return denied
     if os.getenv("PARISH_CASH_RECEIPTS") != "enabled":
@@ -6207,6 +5501,8 @@ def qrph_code_configured():
         "SELECT 1 FROM parish_private.payment_qr_code WHERE id = 1")).scalar())
 
 
+
+
 def qrph_claim_summary(request_id):
     """Latest payment report for a request, or None. Safe before the migration."""
     if not qrph_tables_ready():
@@ -6232,7 +5528,7 @@ def qrph_claim_summary(request_id):
 
 @app.route("/api/payment-qr", methods=["GET"])
 def api_get_payment_qr():
-    denied = require_roles("USER", "STAFF", "BURIAL_ADMIN", "ADMIN")
+    denied = require_roles("USER", "STAFF", "ADMIN")
     if denied:
         return denied
     if not qrph_tables_ready():
@@ -6302,7 +5598,7 @@ def api_submit_qrph_claim(request_id):
             return {"error": "You can pay once the parish approves your request."}, 409
         if cert.payment_status == "Paid":
             return {"error": "This request is already paid."}, 409
-        amount = int(cert.total_fee or 0) * 100
+        amount = qrph_charge_cents(cert)
         if amount <= 0:
             return {"error": "This request has no fee to pay online."}, 409
         recent = db.session.execute(text("""
@@ -6323,7 +5619,7 @@ def api_submit_qrph_claim(request_id):
             VALUES (:rid, :ref, :amount, :uid)
         """), {"rid": request_id, "ref": reference, "amount": amount, "uid": current_user_id()})
         db.session.add(AuditLog(user=g.user_email or str(current_user_id()),
-                                action=f"QR Ph payment reported for request #{request_id}: ref {reference}, PHP {amount // 100}"))
+                                action=f"QR Ph payment reported for request #{request_id}: ref {reference}, PHP {amount // 100} paid (fee PHP {int(cert.total_fee or 0)})"))
         db.session.commit()
         return {"ok": True, "claim": qrph_claim_summary(request_id)}, 201
     except IntegrityError:
@@ -6337,7 +5633,7 @@ def api_submit_qrph_claim(request_id):
 
 @app.route("/api/requests/<int:request_id>/qrph-review", methods=["POST"])
 def api_review_qrph_claim(request_id):
-    denied = require_roles("STAFF", "BURIAL_ADMIN")
+    denied = require_roles("STAFF")
     if denied:
         return denied
     if not qrph_tables_ready():
@@ -6375,7 +5671,7 @@ def api_review_qrph_claim(request_id):
         if action == "confirm":
             if cert.status not in {"Approved", "Ready"}:
                 return {"error": "Only approved, unreleased requests can be confirmed as paid."}, 409
-            if int(cert.total_fee or 0) * 100 != int(claim["amount_cents"]):
+            if int(claim["amount_cents"]) not in {int(cert.total_fee or 0) * 100, qrph_charge_cents(cert)}:
                 return {"error": "The fee changed after this report. Reject it and ask the parishioner to pay the current amount."}, 409
         if action == "reverse":
             db.session.execute(text("""

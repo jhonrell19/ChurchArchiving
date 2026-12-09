@@ -26,7 +26,7 @@ class StubJson(dict):
         self.headers = {}
 
 
-class CertificateOwnershipTests(unittest.TestCase):
+class CertificateAccessTests(unittest.TestCase):
     def setUp(self):
         self.record = SimpleNamespace(
             id=42, requester_user_id=7, sacrament_type="baptismal",
@@ -50,9 +50,6 @@ class CertificateOwnershipTests(unittest.TestCase):
             "staff_can_access_request": lambda request: (
                 self.scope["g"].user_role == "ADMIN" and request.sacrament_type in
                 {"baptismal", "confirmation", "marriage"}
-            ) or (
-                self.scope["g"].user_role == "BURIAL_ADMIN" and request.sacrament_type in
-                {"ownership", "land_agreement", "burial"}
             ),
             "_payment_is_test_only": lambda request: request.payment_method == "DEMO",
             "normalize_path": lambda path: path,
@@ -110,7 +107,7 @@ class CertificateOwnershipTests(unittest.TestCase):
         self.assertEqual(result["expiresInSeconds"], 60)
 
     def test_wrong_office_cannot_download(self):
-        self.scope["g"].user_role = "BURIAL_ADMIN"
+        self.scope["g"].user_role = "ADMIN"
         self.assertEqual(status(self.download(42)), 403)
         self.read_file.assert_not_called()
 
@@ -157,7 +154,6 @@ class ParishionerDirectFileTests(unittest.TestCase):
             "func": MagicMock(), "Document": doc, "CertificateRequest": cert, "MassRecord": mass,
             "current_user_id": lambda: 7, "_payment_is_test_only": lambda r: False,
             "MAIN_ADMIN_TYPES": ["baptismal", "confirmation", "marriage"],
-            "BURIAL_ADMIN_TYPES": ["burial", "land_agreement", "ownership"],
         }
 
     def test_owner_cannot_fetch_released_certificate_file_directly(self):

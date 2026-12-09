@@ -107,7 +107,6 @@ class ActiveRequestHistoryCutoffTests(unittest.TestCase):
         with patch.dict(os.environ, {"PARISH_REQUEST_ARCHIVE_THROUGH_ID": "9"}):
             self.assertEqual(self.list_ids("USER"), [10])
             self.assertEqual(self.list_ids("STAFF"), [10, 11, 12])
-            self.assertEqual(self.list_ids("BURIAL_ADMIN"), [10, 11, 12])
 
     def test_invalid_setting_does_not_hide_anything(self):
         for value in ("garbled", "-1", "999999999999", "5.5"):

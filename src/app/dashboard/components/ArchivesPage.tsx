@@ -75,14 +75,13 @@ export default function ArchivesPage() {
     return ['All Categories', ...uniqueCategories]
   }, [masses])
 
-  const [status,setStatus] = useState('')
   const [term, setTerm] = useState('')
   const [date, setDate] = useState('')
   useEffect(() => {
     const timer = window.setTimeout(() => setTerm(search.trim().toLowerCase()), 250)
     return () => window.clearTimeout(timer)
   }, [search])
-  const filtered = masses.filter(m => (!date || m.date === date) && (!status || m.status === status) &&
+  const filtered = masses.filter(m => (!date || m.date === date) &&
     (priest === 'All Priests' || m.priest === priest) &&
     (category === 'All Categories' || m.category === category) &&
     (
@@ -103,43 +102,36 @@ export default function ArchivesPage() {
         Browse and watch all archived homilies and church services uploaded by the parish admin.
       </p>
 
-      <div className="flex flex-col md:flex-row gap-3 mb-6">
-        <label>Status<select className={inputCls} value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option>{[...new Set(masses.map(m=>m.status))].map(value=><option key={value}>{value}</option>)}</select></label>
-        <label className="block">Recording date<input type="date" className={inputCls} value={date} onChange={e => setDate(e.target.value)} /></label>
-        <div className="relative flex-1">
-          <i
-            className="ti ti-search absolute left-3 top-1/2 -translate-y-1/2 text-[#9ab0c4] text-[16px]"
-            aria-hidden="true"
-          />
-
-          <input
-            type="text"
-            placeholder="Search by title, priest, or category..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className={`pl-9 pr-4 py-2.5 ${inputCls}`}
-          />
+      {/* Filters apply as soon as they change; there is no Apply button. */}
+      <div className="mb-6 space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="flex flex-col gap-1 text-[14px] font-medium text-navy-mid sm:col-span-2">Search
+            <span className="relative">
+              <i className="ti ti-search absolute left-3 top-1/2 -translate-y-1/2 text-[#9ab0c4] text-[16px]" aria-hidden="true" />
+              <input type="search" placeholder="Title, priest or topic" value={search}
+                onChange={e => setSearch(e.target.value)} className={`pl-9 ${inputCls}`} />
+            </span>
+          </label>
+          <label className="flex flex-col gap-1 text-[14px] font-medium text-navy-mid">Priest
+            <select value={priest} onChange={e => setPriest(e.target.value)} className={inputCls}>
+              {priests.map(p => <option key={p}>{p}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-[14px] font-medium text-navy-mid">Recording date
+            <input type="date" className={inputCls} value={date} onChange={e => setDate(e.target.value)} />
+          </label>
         </div>
-
-        <select
-          value={priest}
-          onChange={e => setPriest(e.target.value)}
-          className="border border-gold/20 rounded-lg px-3 py-2.5 font-body text-[13px] text-navy-mid bg-white focus:outline-none"
-        >
-          {priests.map(p => (
-            <option key={p}>{p}</option>
-          ))}
-        </select>
-
-        <select
-          value={category}
-          onChange={e => setCategory(e.target.value)}
-          className="border border-gold/20 rounded-lg px-3 py-2.5 font-body text-[13px] text-navy-mid bg-white focus:outline-none"
-        >
-          {categories.map(c => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
+        {categories.length > 1 && <div role="group" aria-label="Topic" className="flex flex-wrap items-center gap-2">
+          <span className="text-[14px] font-medium text-navy-mid">Topic</span>
+          {categories.map(c => <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}
+            className={`min-h-10 rounded-full border px-4 text-[14px] ${category === c ? 'border-gold bg-gold text-white' : 'border-gold/25 bg-white text-navy-mid hover:bg-gold/10'}`}>
+            {c === 'All Categories' ? 'All topics' : c}
+          </button>)}
+          {(category !== 'All Categories' || priest !== 'All Priests' || date || search) &&
+            <button type="button" className="min-h-10 px-2 text-[14px] underline text-navy-mid"
+              onClick={() => { setCategory('All Categories'); setPriest('All Priests'); setDate(''); setSearch('') }}>Clear filters</button>}
+        </div>}
+        <p className="text-[14px] text-[#6b8caa]" aria-live="polite">{loading ? '' : `${filtered.length} of ${masses.length} recordings`}</p>
       </div>
 
       {loading ? (
@@ -159,13 +151,13 @@ export default function ArchivesPage() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
           {filtered.map(m => (
-            <div
+            <article
               key={m.id}
-              className="bg-white border border-gold/20 rounded-xl overflow-hidden"
+              className="flex h-full flex-col bg-white border border-gold/20 rounded-xl overflow-hidden"
             >
-              <div className="h-32 bg-navy flex items-center justify-center relative">
+              <div className="aspect-video bg-navy flex items-center justify-center relative">
                 {m.filepath ? <button type="button" aria-label={`Play ${m.title}`} onClick={() => setPlaying(m)} className="text-gold"><i className="ti ti-player-play text-3xl" /></button> : <i className="ti ti-video-off text-gold text-3xl" />}
 
                 {m.hasTranscript && (
@@ -179,16 +171,16 @@ export default function ArchivesPage() {
                 </span>
               </div>
 
-              <div className="p-4">
-                <p className="font-display text-navy-mid text-[13px] font-semibold mb-1">
+              <div className="flex flex-1 flex-col gap-2 p-4">
+                <h3 className="font-display text-navy-mid font-semibold leading-snug line-clamp-2">
                   {m.title}
-                </p>
+                </h3>
 
-                <p className="font-body text-[#6b8caa] text-[12px] mb-3">
+                <p className="font-body text-[#6b8caa]">
                   {m.priest || 'No priest assigned'}
                 </p>
 
-                <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-display text-[10px] tracking-wider border border-gold/25 text-gold bg-gold/10 px-2 py-0.5 rounded-full">
                     {m.category?.replace(/\bMass\b/g,'Homily') || 'General'}
                   </span>
@@ -198,7 +190,7 @@ export default function ArchivesPage() {
                   </span>
                 </div>
 
-                <div className="flex gap-2 flex-wrap">
+                <div className="mt-auto flex gap-2 flex-wrap pt-2">
                   {m.filepath ? (
                     <button type="button" onClick={() => setPlaying(m)}
                       className="inline-flex items-center gap-1.5 font-display text-[10px] tracking-wider text-gold border border-gold/30 px-3 py-1.5 rounded-lg bg-gold/5"
@@ -220,7 +212,7 @@ export default function ArchivesPage() {
                   )}
                 </div>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}

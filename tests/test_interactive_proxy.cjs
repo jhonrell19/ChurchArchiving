@@ -9,7 +9,7 @@ const { outputText } = ts.transpileModule(route, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 })
 const handlers = {}
-const user = { id: 1, email: 'test@example.invalid', role: 'BURIAL_ADMIN' }
+const user = { id: 1, email: 'test@example.invalid', role: 'STAFF' }
 function load(name) {
   return name === '@/lib/auth' ? { getCurrentUser: async () => user } : require(name)
 }
@@ -29,7 +29,7 @@ async function run() {
       return controller.signal
     }
     global.fetch = async (url, options) => {
-      assert.equal(url.searchParams.get('scope'), 'burial')
+      assert.equal(url.searchParams.get('scope'), null)
       assert.equal(options.signal, controller.signal)
       controller.abort()
       throw Error('Simulated slow upstream')

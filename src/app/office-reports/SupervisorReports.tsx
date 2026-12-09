@@ -3,7 +3,7 @@ import {useState,useEffect} from 'react'
 import { ReportChart } from './ReportChart'
 type Metric={label:string,value:number,capacity?:number}
 type Schedule={id:number,frequency:string,format:string,office:string,enabled:boolean,next_run:string,latest:string|null}
-const titles:Record<string,string>={membership:'Approved members by activity status',registrations:'Registrations by month · last year',cemetery:'Cemetery plots by status',staff:'Staff audit events · last 30 days',appointments:'Upcoming appointment bookings and capacity',storage:'Tracked private upload bytes'}
+const titles:Record<string,string>={membership:'Approved members by activity status',registrations:'Registrations by month · last year',staff:'Staff audit events · last 30 days',appointments:'Upcoming appointment bookings and capacity',storage:'Tracked private upload bytes'}
 const base='/api/backend/api/reports/'
 export default function SupervisorReports(){
   const [metrics,setMetrics]=useState<Record<string,Metric[]>>({}),[schedules,setSchedules]=useState<Schedule[]>([])
@@ -31,10 +31,10 @@ export default function SupervisorReports(){
       <label>Status<select name="status"><option>active</option><option>inactive</option></select></label>
       <label>Review reason<input required minLength={5} maxLength={500} name="reason"/></label><button disabled={busy}>Record review</button></form>
     <h2>Scheduled certificate reports</h2><form className="parish-filters" onSubmit={e=>{e.preventDefault();void save('schedules',Object.fromEntries(new FormData(e.currentTarget)))}}>
-      <label>Office<select name="office"><option value="main">Parish</option><option value="burial">Burial</option></select></label>
+      <label>Office<select name="office"><option value="main">Parish</option></select></label>
       <label>Frequency<select name="frequency"><option>weekly</option><option>monthly</option></select></label>
       <label>Format<select name="format"><option>pdf</option><option>xlsx</option></select></label>
-      <label>Certificate<select name="type"><option value="">All in office</option>{['baptismal','confirmation','marriage','ownership','land_agreement','burial'].map(x=><option key={x}>{x}</option>)}</select></label>
+      <label>Certificate<select name="type"><option value="">All in office</option>{['baptismal','confirmation','marriage'].map(x=><option key={x}>{x}</option>)}</select></label>
       <label>Status<select name="status"><option value="">All</option>{['Pending','Approved','Ready','Released','Rejected'].map(x=><option key={x}>{x}</option>)}</select></label>
       <label>Payment<select name="method"><option value="">All</option><option>CASH</option><option>PAYMONGO_LIVE</option><option>QRPH_VERIFIED</option><option>PAYMONGO_TEST</option></select></label>
       <button disabled={busy}>Create schedule</button></form>

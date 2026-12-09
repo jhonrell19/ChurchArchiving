@@ -43,6 +43,9 @@ class ActiveRequestCutoffRoleScopeTests(unittest.TestCase):
             allowed_types_for_current_role=lambda: ["baptismal", "confirmation", "marriage"],
         )
         load_function("request_metadata", scope)
+        scope.setdefault("os", __import__("os"))
+        load_function("demo_charge_cents", scope)
+        load_function("qrph_charge_cents", scope)
         load_function("serialize_request", scope)
         load_function("_active_request_archive_cutoff", scope)
         app.add_url_rule("/requests", view_func=load_function("api_get_requests", scope))

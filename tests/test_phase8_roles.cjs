@@ -2,9 +2,9 @@ const assert = require('node:assert/strict')
 const { isAllowed } = require('../scripts/phase8_role_matrix.cjs')
 
 // Unified STAFF may handle all document categories, requests, and related cash.
-for (const role of ['ADMIN', 'STAFF', 'BURIAL_ADMIN', 'USER'])
+for (const role of ['ADMIN', 'STAFF', 'USER'])
   assert.equal(isAllowed(role,'GET','api/health'), true)
-for (const category of ['baptismal', 'confirmation', 'marriage', 'burial', 'land_agreement', 'ownership']) {
+for (const category of ['baptismal', 'confirmation', 'marriage']) {
   assert.equal(isAllowed('STAFF', 'GET', 'api/archive/documents/' + category), true)
   assert.equal(isAllowed('ADMIN', 'GET', 'api/archive/documents/' + category), false)
 }
@@ -31,11 +31,6 @@ assert.equal(isAllowed('USER','POST','api/requests'),true)
 assert.equal(isAllowed('USER','GET','api/archive/documents'),false)
 assert.equal(isAllowed('USER','PATCH','api/requests/42/status'),false)
 
-// Read-only legacy deceased information, never cemetery sales/slot mutations.
-assert.equal(isAllowed('STAFF','GET','api/cemetery/burials'),true)
-assert.equal(isAllowed('STAFF','POST','api/cemetery/burials'),false)
-assert.equal(isAllowed('STAFF','GET','api/cemetery/slots'),false)
-assert.equal(isAllowed('BURIAL_ADMIN','GET','api/cemetery/slots'),true)
 
 // Only Super Admin controls Mass, announcements, fees and audit/recovery.
 assert.equal(isAllowed('STAFF','POST','api/masses'),false)
@@ -73,21 +68,19 @@ assert.equal(isAllowed('ADMIN','GET','api/requests/42/release-record'), false)
 assert.equal(isAllowed('STAFF','GET','api/requests/42/release-record'), true)
 // Walk-in requests are recorded only by Church Staff at the office.
 assert.equal(isAllowed('STAFF','POST','api/requests/walk-in'), true)
-for (const role of ['USER','ADMIN','BURIAL_ADMIN']) assert.equal(isAllowed(role,'POST','api/requests/walk-in'), false)
+for (const role of ['USER','ADMIN']) assert.equal(isAllowed(role,'POST','api/requests/walk-in'), false)
 assert.equal(isAllowed('STAFF','GET','api/requests/walk-in'), false)
 // Find My Record: parishioners only, POST only.
 assert.equal(isAllowed('USER','POST','api/requests/archive-lookup'), true)
-for (const role of ['STAFF','ADMIN','BURIAL_ADMIN']) assert.equal(isAllowed(role,'POST','api/requests/archive-lookup'), false)
+for (const role of ['STAFF','ADMIN']) assert.equal(isAllowed(role,'POST','api/requests/archive-lookup'), false)
 assert.equal(isAllowed('USER','GET','api/requests/archive-lookup'), false)
 assert.equal(isAllowed('STAFF','POST','api/requests/42/lookup-suggestion'), true)
 assert.equal(isAllowed('USER','POST','api/requests/42/lookup-suggestion'), false)
 assert.equal(isAllowed('ADMIN','POST','api/requests/42/lookup-suggestion'), false)
 assert.equal(isAllowed('ADMIN','GET','api/masses'), true)
 assert.equal(isAllowed('USER','GET','api/masses'), true)
-assert.equal(isAllowed('BURIAL_ADMIN','GET','api/masses'), false)
 assert.equal(isAllowed('STAFF','GET','files/uploads/masses/test.mp4'), false)
 assert.equal(isAllowed('STAFF','GET','files/uploads/transcriptions/test.pdf'), false)
-assert.equal(isAllowed('BURIAL_ADMIN','GET','download/uploads/masses/test.mp4'), false)
 assert.equal(isAllowed('ADMIN','GET','files/uploads/masses/test.mp4'), true)
 assert.equal(isAllowed('ADMIN','GET','files/uploads/archive/baptism.pdf'), false)
 assert.equal(isAllowed('ADMIN','GET','download/uploads/releases/test.pdf'), false)
@@ -150,7 +143,7 @@ assert.match(tracking, /aria-controls=\{step\.key === 'submitted' \? `staff-requ
 assert.match(tracking, /if \(onStepSelect\)/)
 assert.match(tracking, /!paymentOnly && <ol/)
 assert.match(staffRequests, /setActiveStep\(\{ requestId: item\.id, step: 'prepare' \}\)/)
-assert.match(backend, /if role in \{"STAFF", "BURIAL_ADMIN"\} and normalized\.startswith\(\("uploads\/masses\/", "uploads\/transcriptions\/"\)\):\s*return False/)
+assert.match(backend, /if role in \{"STAFF"\} and normalized\.startswith\(\("uploads\/masses\/", "uploads\/transcriptions\/"\)\):\s*return False/)
 const massEndpoint = backend.slice(backend.indexOf('def api_get_masses():'),backend.indexOf('def api_create_mass():'))
 assert.match(massEndpoint,/require_roles\("USER", "ADMIN"\)/)
 const requestListEndpoint = backend.slice(backend.indexOf('def api_get_requests():'),backend.indexOf('@app.route("/api/requests/<int:request_id>/cancel"', backend.indexOf('def api_get_requests():')))

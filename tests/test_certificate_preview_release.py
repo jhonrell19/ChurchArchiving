@@ -142,7 +142,7 @@ class PreviewAccessTests(unittest.TestCase):
 
     def test_office_staff_may_view_and_other_office_may_not(self):
         self.assertEqual(self.call("STAFF").status_code, 200)
-        self.record.sacrament_type = "ownership"
+        self.record.sacrament_type = "funeral"
         self.assertEqual(status(self.call("STAFF")), 403)
 
     def test_word_file_gets_clear_message(self):

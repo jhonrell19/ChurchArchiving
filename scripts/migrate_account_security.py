@@ -98,7 +98,7 @@ def main():
                 conn.execute(sql)
             for sql in INDEXES: conn.execute(sql)
             # Force existing staff sessions to sign in again with their newly required MFA.
-            revoked = conn.execute("DELETE FROM \"Session\" WHERE \"userId\" IN (SELECT \"id\" FROM \"User\" WHERE \"role\" IN (\'ADMIN\', \'BURIAL_ADMIN\'))").rowcount
+            revoked = conn.execute("DELETE FROM \"Session\" WHERE \"userId\" IN (SELECT \"id\" FROM \"User\" WHERE \"role\" IN (\'ADMIN\', \'STAFF\'))").rowcount
             if conn.execute('PRAGMA foreign_key_check').fetchall(): raise RuntimeError('Foreign key check failed.')
             conn.commit()
         except Exception:

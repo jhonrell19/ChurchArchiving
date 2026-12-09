@@ -11,7 +11,6 @@ export default function PublicHeaderWrapper() {
 
   const hiddenRoutes = [
     '/admin',
-    '/burial-admin',
     '/dashboard',
   ]
 

@@ -26,7 +26,7 @@ def run_one():
         for field,key in [('category','type'),('request_status','status'),('payment_method','method')]:
             if record[field]:params[key]=record[field]
         with app.test_request_context('/api/reports/certificates?'+urlencode(params)):
-            g.user_role='ADMIN' if record['office']=='main' else 'BURIAL_ADMIN'
+            g.user_role='ADMIN'
             response=certificate_report()
             response.direct_passthrough=False
             payload=response.get_data()

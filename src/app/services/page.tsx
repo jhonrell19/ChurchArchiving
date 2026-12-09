@@ -1,4 +1,5 @@
 import Footer from '../components/Footer'
+import ParishSlideshow from '../components/ParishSlideshow'
 import parishFees from '../../../config/parish_fees.json'
 
 import {publishedContent} from '@/lib/publishedSiteContent'
@@ -30,23 +31,28 @@ export default async function ServicesPage() {
         </div>
       </section>
 
-      {/* Schedule: light section so the times are easy to read */}
-      <section className="bg-white py-16 px-5 sm:px-7 border-b border-gold/15">
-        <div className="max-w-2xl mx-auto text-center">
-          <p className="font-body text-txt-md text-base mb-1">When we gather</p>
-          <h2 className="font-display font-semibold text-navy-mid text-3xl mb-8">Weekly Schedule</h2>
-          {!services.length && <p className="text-ink">Contact the parish office for current service times.</p>}
-          {services.length > 0 && <div className="rounded-xl border border-gold/20 overflow-hidden">
-            <table className="w-full text-center text-base text-ink">
-              <caption className="sr-only">Weekly parish services</caption>
-              <thead className="bg-amber-50 text-navy-mid"><tr>{['Day', 'Time', 'Service'].map(label => <th key={label} scope="col" className="px-3 py-3 font-semibold">{label}</th>)}</tr></thead>
-              <tbody>{services.map(({ day, time, tag }, i) => <tr key={i} className="border-t border-gold/15">
-                <th scope="row" className="px-3 py-3 font-semibold">{day}</th>
-                <td className="px-3 py-3 whitespace-nowrap">{time}</td>
-                <td className="px-3 py-3">{tag.replace(/\bMass\b/g,'Homily')}</td>
-              </tr>)}</tbody>
-            </table>
-          </div>}
+      {/* Schedule: current announcements rotate behind a dark overlay; the
+          times sit on a solid card so they stay readable over any image. */}
+      <section className="relative overflow-hidden py-20 px-5 sm:px-7 border-b border-gold/15">
+        <ParishSlideshow variant="background" />
+        <div aria-hidden="true" className="absolute inset-0 bg-black/60" />
+        <div className="relative z-10 max-w-2xl mx-auto">
+          <div className="rounded-2xl bg-white/95 p-6 sm:p-8 text-center shadow-xl">
+            <p className="font-body text-txt-md text-base mb-1">When we gather</p>
+            <h2 className="font-display font-semibold text-navy-mid mb-6">Weekly Schedule</h2>
+            {!services.length && <p className="text-ink">Contact the parish office for current Mass times.</p>}
+            {services.length > 0 && <div className="rounded-xl border border-gold/20 overflow-hidden">
+              <table className="w-full text-center text-ink">
+                <caption className="sr-only">Weekly parish services</caption>
+                <thead className="bg-amber-50 text-navy-mid"><tr>{['Day', 'Time', 'Service'].map(label => <th key={label} scope="col" className="px-3 py-3 font-semibold">{label}</th>)}</tr></thead>
+                <tbody>{services.map(({ day, time, tag }, i) => <tr key={i} className="border-t border-gold/15">
+                  <th scope="row" className="px-3 py-3 font-semibold">{day}</th>
+                  <td className="px-3 py-3 whitespace-nowrap">{time}</td>
+                  <td className="px-3 py-3">{tag}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>}
+          </div>
         </div>
       </section>
 
@@ -82,7 +88,6 @@ export default async function ServicesPage() {
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 text-sm text-navy-mid">
             {[
               ['Baptism service', parishFees.sacramentalServices.baptism],
-              ['Burial service', parishFees.sacramentalServices.burial],
               ['Matrimony service', parishFees.sacramentalServices.matrimony],
               ['Baptismal certificate copy', parishFees.certificateCopies.baptismal],
               ['Confirmation certificate copy', parishFees.certificateCopies.confirmation],
@@ -92,7 +97,7 @@ export default async function ServicesPage() {
               </div>
             ))}
           </div>
-          <p className="mt-4 text-xs text-slate-600">These prices do not authorize a payment on their own. Marriage and burial certificate copies require separate parish confirmation.</p>
+          <p className="mt-4 text-xs text-slate-600">These prices do not authorize a payment on their own. Marriage certificate copies require separate parish confirmation.</p>
         </div>
       </section>
 

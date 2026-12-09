@@ -68,11 +68,11 @@ export function isConfirmedInactive(line: PhoneLineResult) {
 
 export function phoneLineStatusExplanation(result: PhoneLineResult) {
   if (result.status === 'active' || result.status === 'reachable') {
-    return 'Carrier network reports this number as active; ownership is not verified.'
+    return 'Carrier network reports this number as active; the holder is not verified.'
   }
   if (result.status === 'unreachable') {
-    return 'Carrier reports an assigned line that is currently unreachable; ownership is not verified.'
+    return 'Carrier reports an assigned line that is currently unreachable; the holder is not verified.'
   }
   if (result.status === 'inactive') return 'Carrier reports this number as inactive or unassigned.'
-  return 'Phone number passed numbering-plan validation; active status and ownership were not verified.'
+  return 'Phone number passed numbering-plan validation; active status and the holder were not verified.'
 }

@@ -9,8 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-PUBLISHED_FEES = {'baptismal': 300, 'confirmation': 200, 'marriage': 1000,
-                  'ownership': 0, 'land_agreement': 0, 'urgent': 0}
+PUBLISHED_FEES = {'baptismal': 300, 'confirmation': 200, 'marriage': 1000, 'urgent': 0}
 
 def payment_config(published=None):
     tree = ast.parse((ROOT / 'church_backend/server.py').read_text())
@@ -58,7 +57,7 @@ LIVE_READY = dict(PAYMONGO_MODE='live', PAYMONGO_SECRET_KEY='sk_live_fake',
                   SMART_PARISH_ENV='production', PAYMONGO_LIVE_ENABLED='YES', CERT_FEES_APPROVED='YES',
                   APP_BASE_URL='https://parish.example.org', FLASK_DEBUG='0',
                   CERT_FEE_BAPTISMAL='300', CERT_FEE_CONFIRMATION='200', CERT_FEE_MARRIAGE='1000',
-                  CERT_FEE_OWNERSHIP='0', CERT_FEE_LAND_AGREEMENT='0', CERT_FEE_URGENT='0')
+                  CERT_FEE_URGENT='0')
 
 class LiveFeeApprovalTests(unittest.TestCase):
     """The live approval must match the fees actually charged (published in the database)."""

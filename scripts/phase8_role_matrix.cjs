@@ -8,8 +8,6 @@ const start = source.indexOf('function isAllowed(')
 const end = source.indexOf('function forceRoleScope(', start)
 if (start < 0 || end <= start) throw new Error('Proxy authorization function moved; re-review permissions.')
 const code = [
-  "const MAIN_ARCHIVE_TYPES = new Set(['baptismal','confirmation','marriage'])",
-  "const BURIAL_ARCHIVE_TYPES = new Set(['burial','land_agreement','ownership'])",
   source.slice(start, end),
   "module.exports = {isAllowed}",
 ].join('\n')
@@ -32,10 +30,9 @@ const endpoints = [
   ['POST','api/requests/walk-in'], ['POST','api/requests/archive-lookup'],
   ['POST','api/requests/42/paymongo-checkout'],
   ['GET','api/archive/documents'], ['GET','api/archive/documents/baptismal'],
-  ['GET','api/archive/documents/ownership'], ['POST','api/archive/upload'],
+  ['GET','api/archive/documents/marriage'], ['POST','api/archive/upload'],
   ['POST','api/archive/ocr-preview'], ['GET','api/archive/audit-logs'],
   ['GET','files/uploads/baptismal/example.pdf'],
-  ['GET','api/cemetery/slots'], ['GET','api/cemetery/burials'], ['POST','api/cemetery/burials'],
   ['GET','api/reports/certificates'],
   ['GET','api/reports/members'], ['GET','api/reports/schedules'],
   ['GET','api/masses'], ['POST','api/masses'],
@@ -45,14 +42,14 @@ const endpoints = [
   ['POST','api/claims/9/review'], ['GET','api/user/dashboard-summary'],
 ]
 if (require.main === module) {
-  console.log('| Method | Endpoint | Super Admin | Church Staff | Legacy Burial Admin | Parishioner |')
-  console.log('|---|---|:---:|:---:|:---:|:---:|')
+  console.log('| Method | Endpoint | Super Admin | Church Staff | Parishioner |')
+  console.log('|---|---|:---:|:---:|:---:|')
   for (const [method, endpoint] of endpoints) {
-    const roles = ['ADMIN','STAFF','BURIAL_ADMIN','USER'].map(role =>
+    const roles = ['ADMIN','STAFF','USER'].map(role =>
       isAllowed(role, method, endpoint) ? '✓' : '—')
     console.log(`| ${method} | \`${endpoint}\` | ${roles.join(' | ')} |`)
   }
-  console.log('\nAccess for request IDs, file paths and office-scoped archives ALSO depends on Flask ownership and role checks.')
-  console.log('STAFF is the unified document office; legacy BURIAL_ADMIN remains temporarily for safe migration.')
+  console.log('\nAccess for request IDs, file paths and office-scoped archives ALSO depends on Flask requester and role checks.')
+  console.log('STAFF is the single document office.')
 }
 module.exports = { isAllowed, endpoints }

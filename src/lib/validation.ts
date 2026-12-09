@@ -68,7 +68,7 @@ export function validatePassword(password: string, context: { email?: string; na
   return errors
 }
 
-/** Staff, Burial Admin and Super Admin keep the stricter rule (they also use MFA). */
+/** Staff and Super Admin keep the stricter rule (they also use MFA). */
 export function validateStaffPassword(password: string) {
   const errors: string[] = []
   if (password.length < 12) errors.push('at least 12 characters')
@@ -87,7 +87,7 @@ export function cleanName(value: unknown) {
 
 // Numbers are stored as E.164 for new registrations. libphonenumber-js/max
 // validates country-specific number patterns, not simply character count.
-// IMPORTANT: a valid pattern does not prove number ownership or reachability.
+// IMPORTANT: a valid pattern does not prove who holds the number or that it is reachable.
 export function validateInternationalPhone(value: unknown, country: unknown) {
   if (typeof value !== 'string' || typeof country !== 'string') return ''
   const raw = value.trim()

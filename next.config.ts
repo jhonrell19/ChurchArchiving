@@ -9,7 +9,7 @@ const privateHeaders = [
 
 const guardedPaths = [
   '/admin/:path*', '/dashboard/:path*', '/staff/:path*',
-  '/burial-admin/:path*', '/complete-profile/:path*',
+  '/complete-profile/:path*',
   '/office-reports/:path*', '/claims/:path*', '/appointments/:path*',
   '/staff-mfa', '/login', '/verification', '/api/:path*',
 ]

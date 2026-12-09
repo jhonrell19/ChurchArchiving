@@ -27,7 +27,7 @@ export default function ParishSlideshow({variant='card'}:{variant?:'card'|'backg
   },[])
   const slides=useMemo<Slide[]>(()=>notices
     .filter(n=>!today||((!n.starts||n.starts<=today)&&(!n.ends||n.ends>=today)))
-    .flatMap(n=>{
+    .flatMap((n):Slide[]=>{
       const body=(n.body||'').replace(/\s+/g,' ').trim().slice(0,220)
       if(!n.media?.length) return [{key:'notice-'+n.id,title:n.title,body,src:null,type:'text' as const,seconds:8}]
       return n.media.slice(0,5).map(m=>({key:'media-'+m.id,title:n.title,body,src:m.url,type:m.type,

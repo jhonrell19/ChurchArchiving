@@ -1,15 +1,16 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import TemplateDataFields, {type TemplateRecordData} from './TemplateDataFields'
 
 type Limits = {files:number; bytes:number; daily:number; extensions:string[]}
-type Row = {file:File; name:string; fields:TemplateRecordData; reviewed:boolean; progress:number; message:string; saved:boolean}
+type Row = {file:File; name:string; fields:TemplateRecordData; reviewed:boolean; progress:number; message:string; saved:boolean; ocr:'waiting'|'reading'|'done'|'failed'; url:string}
 export default function BatchArchive({category,onSaved}:{category:string;onSaved:()=>void}) {
   const [limits,setLimits]=useState<Limits|null>(null)
   const [rows,setRows]=useState<Row[]>([])
   const [notice,setNotice]=useState('')
   const [busy,setBusy]=useState(false)
   const [batch,setBatch]=useState('')
+  const batchRef=useRef('')
   useEffect(()=>{
     fetch('/api/backend/api/archive/batch-limits',{cache:'no-store'}).then(async r=>{
       if(!r.ok) throw Error()
@@ -18,6 +19,10 @@ export default function BatchArchive({category,onSaved}:{category:string;onSaved
   },[])
   function patch(index:number, values:Partial<Row>) {
     setRows(previous=>previous.map((row,i)=>i===index?{...row,...values}:row))
+  }
+  // OCR results are matched by file, so removing a row mid-batch is safe.
+  function patchFile(file:File, update:(row:Row)=>Partial<Row>) {
+    setRows(previous=>previous.map(row=>row.file===file?{...row,...update(row)}:row))
   }
   function upload(body:FormData,index:number) {
     return new Promise<void>((resolve,reject)=>{
@@ -33,6 +38,30 @@ export default function BatchArchive({category,onSaved}:{category:string;onSaved
       xhr.onerror=()=>reject(new Error('Connection lost. Check the archive before retrying.'))
       xhr.send(body)
     })
+  }
+  // Each scan is read with the same OCR (and AI, when enabled) as a single
+  // upload, one at a time. Suggestions only fill empty fields and every scan
+  // still needs Staff review before it can be saved.
+  async function readScans(files:File[], batchId:string) {
+    for (const file of files) {
+      if (batchRef.current!==batchId) return
+      patchFile(file,()=>({ocr:'reading',message:'Reading scan…'}))
+      const body=new FormData()
+      body.set('file',file)
+      body.set('sacrament_type',category)
+      try {
+        const response=await fetch('/api/backend/api/archive/ocr-preview',{method:'POST',body})
+        const data=await response.json().catch(()=>({}))
+        if (batchRef.current!==batchId) return
+        if (!response.ok) { patchFile(file,()=>({ocr:'failed',message:(data.error||'OCR could not read this scan')+'. Enter the details by hand.'})); continue }
+        const archive=(data.archiveFields||{}) as Record<string,string>
+        patchFile(file,row=>({ocr:'done',reviewed:false,message:'Filled by OCR. Check against the scan.',
+          name:row.name||archive.person_name||'', fields:{...(data.recordData||{}),...Object.fromEntries(Object.entries(row.fields).filter(([,v])=>!!v))} as TemplateRecordData}))
+      } catch {
+        if (batchRef.current!==batchId) return
+        patchFile(file,()=>({ocr:'failed',message:'OCR service unavailable. Enter the details by hand.'}))
+      }
+    }
   }
   async function submit() {
     if(!limits || busy) return
@@ -56,20 +85,23 @@ export default function BatchArchive({category,onSaved}:{category:string;onSaved
     } finally {setBusy(false)}
   }
   return <details className="role-card my-3"><summary>Upload a batch of scans</summary>
-    {limits && <p>Up to {limits.files} files per batch, {limits.bytes/1048576} MB each. Daily batch allowance: {limits.daily} files.</p>}
+    {limits && <p>Up to {limits.files} files per batch, {limits.bytes/1048576} MB each. Daily batch allowance: {limits.daily} files. Each scan is read automatically; check every field against its scan before saving.</p>}
     <fieldset disabled={busy || !limits}><label>Select scans<input multiple type="file" accept={limits?.extensions.join(',')} onChange={e=>{
       const files=Array.from(e.target.files||[])
       if(!limits || !files.length) return
       if(files.length>limits.files){setNotice('Choose at most '+limits.files+' files.');return}
-      setBatch(crypto.randomUUID());setNotice('');setRows(files.map(file=>({file,name:'',fields:{},reviewed:false,progress:0,message:'',saved:false})))
+      const id=crypto.randomUUID();batchRef.current=id
+      setBatch(id);setNotice('');setRows(files.map(file=>({file,name:'',fields:{},reviewed:false,progress:0,message:'Waiting for OCR',saved:false,ocr:'waiting' as const,url:URL.createObjectURL(file)})))
+      void readScans(files,id)
     }}/></label>
     {rows.map((row,i)=><details className="role-card my-2" key={batch+'-'+i}><summary>{row.file.name} · {row.message || 'Awaiting review'} <progress max={100} value={row.progress}/></summary>
       <fieldset disabled={row.saved}><label>Name on record<input value={row.name} onChange={e=>patch(i,{name:e.target.value,reviewed:false})}/></label>
       {['baptismal','confirmation','marriage'].includes(category) && <TemplateDataFields sacramentType={category} value={row.fields} onChange={fields=>patch(i,{fields,reviewed:false})}/>}
-      <label><input type="checkbox" checked={row.reviewed} onChange={e=>patch(i,{reviewed:e.target.checked})}/> I reviewed this scan and its fields.</label>
+      <a href={row.url} target="_blank" rel="noreferrer">Open the scan</a>
+      <label><input type="checkbox" checked={row.reviewed} disabled={row.ocr==='reading'||row.ocr==='waiting'} onChange={e=>patch(i,{reviewed:e.target.checked})}/> I reviewed this scan and its fields.</label>
       <button type="button" onClick={()=>setRows(all=>all.filter((_,idx)=>idx!==i))}>Remove file</button></fieldset>
     </details>)}</fieldset>
-    <button type="button" disabled={busy||!rows.some(row=>!row.saved)} onClick={()=>void submit()} className="portal-primary-btn">{busy?'Uploading…':'Save reviewed scans'}</button>
+    <button type="button" disabled={busy||!rows.some(row=>!row.saved)||rows.some(row=>row.ocr==='reading')} onClick={()=>void submit()} className="portal-primary-btn">{busy?'Uploading…':'Save reviewed scans'}</button>
     <p role="status">{notice}</p>
   </details>
 }

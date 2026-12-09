@@ -106,6 +106,9 @@ class WalkInDatabaseTests(unittest.TestCase):
                      current_user_id=lambda: g.user_id, qrph_claim_summary=lambda rid: None,
                      require_roles=lambda *roles: None if g.user_role in roles else ({"error": "Forbidden"}, 403))
         load_function("request_metadata", scope)
+        scope.setdefault("os", __import__("os"))
+        load_function("demo_charge_cents", scope)
+        load_function("qrph_charge_cents", scope)
         load_function("serialize_request", scope)
         load_function("_active_request_archive_cutoff", scope)
         self.create = load_function("api_create_walk_in_request", scope)

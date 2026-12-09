@@ -227,6 +227,23 @@ def request_metadata(ids):
     return identities, histories
 
 
+def demo_charge_cents():
+    """Defense demonstration: when PAYMENT_DEMO_CHARGE_PHP is set (1-1000), the
+    parishioner is asked to pay that amount by QR Ph instead of the full fee.
+    The full fee stays on the request; the claim records the amount actually
+    paid, so receipts and reports show both honestly."""
+    value = os.getenv("PAYMENT_DEMO_CHARGE_PHP", "").strip()
+    if value.isdigit() and 1 <= int(value) <= 1000:
+        return int(value) * 100
+    return None
+
+
+def qrph_charge_cents(cert):
+    full = int(cert.total_fee or 0) * 100
+    demo = demo_charge_cents()
+    return min(full, demo) if demo and full > 0 else full
+
+
 def serialize_request(r, metadata=None):
     identities, histories = metadata if metadata is not None else request_metadata([r.id])
     matched_document = None
@@ -5484,21 +5501,6 @@ def qrph_code_configured():
         "SELECT 1 FROM parish_private.payment_qr_code WHERE id = 1")).scalar())
 
 
-def demo_charge_cents():
-    """Defense demonstration: when PAYMENT_DEMO_CHARGE_PHP is set (1-1000), the
-    parishioner is asked to pay that amount by QR Ph instead of the full fee.
-    The full fee stays on the request; the claim records the amount actually
-    paid, so receipts and reports show both honestly."""
-    value = os.getenv("PAYMENT_DEMO_CHARGE_PHP", "").strip()
-    if value.isdigit() and 1 <= int(value) <= 1000:
-        return int(value) * 100
-    return None
-
-
-def qrph_charge_cents(cert):
-    full = int(cert.total_fee or 0) * 100
-    demo = demo_charge_cents()
-    return min(full, demo) if demo and full > 0 else full
 
 
 def qrph_claim_summary(request_id):

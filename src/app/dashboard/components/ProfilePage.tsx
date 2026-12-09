@@ -33,7 +33,7 @@ const getInitials = (name: string) => {
 const formatRole = (role: string) => {
   switch (role) {
     case 'ADMIN': return 'Administrator'
-    case 'BURIAL_ADMIN': return 'Burial Administrator'
+    case 'STAFF': return 'Church Staff'
     case 'USER': return 'Parishioner'
     default: return 'Unknown role'
   }

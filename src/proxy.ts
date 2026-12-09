@@ -102,7 +102,6 @@ export const config = {
     '/verification',
     '/dashboard/:path*',
     '/admin/:path*',
-    '/burial-admin/:path*',
     '/staff/:path*',
     '/complete-profile/:path*',
     '/office-reports/:path*',

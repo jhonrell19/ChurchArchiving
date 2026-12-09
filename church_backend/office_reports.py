@@ -127,9 +127,8 @@ def member_activity():
             LEFT JOIN member_activity m ON m.user_id=u.id WHERE u.role='USER' AND u."membershipStatus"='approved' GROUP BY 1 ORDER BY 1'''),
         'registrations':rows('''SELECT to_char("createdAt"+interval '8 hours','YYYY-MM') AS label,count(*) AS value
             FROM parish_auth."User" WHERE role='USER' AND "createdAt">=now()-interval '1 year' GROUP BY 1 ORDER BY 1'''),
-        'cemetery':rows('SELECT status AS label,count(*) AS value FROM cemetery_slot WHERE active GROUP BY 1 ORDER BY 1'),
         'staff':rows('''SELECT a."user" AS label,count(*) AS value FROM audit_log a JOIN parish_auth."User" u ON u.email=a."user"
-            WHERE u.role IN ('ADMIN','STAFF','BURIAL_ADMIN') AND a.created_at >=now()-interval '30 days'
+            WHERE u.role IN ('ADMIN','STAFF') AND a.created_at >=now()-interval '30 days'
             AND (:actor='' OR a."user"=:actor) GROUP BY 1 ORDER BY 2 DESC LIMIT 30''',{'actor':actor}),
         'appointments':rows('''SELECT office AS label,coalesce(sum(capacity),0) AS capacity,
             coalesce(sum((SELECT count(*) FROM appointment_booking b WHERE b.slot_id=s.id)),0) AS value
@@ -154,10 +153,10 @@ def schedules():
         db.session.execute(text('UPDATE report_schedule SET enabled=false WHERE id=:id'),{'id':body['id']})
     else:
         freq,fmt,office=body.get('frequency'),body.get('format'),body.get('office')
-        if freq not in ('weekly','monthly') or fmt not in ('pdf','xlsx') or office not in ('main','burial'):
+        if freq not in ('weekly','monthly') or fmt not in ('pdf','xlsx') or office!='main':
             return {'error':'Invalid schedule'},400
         from flask import current_app
-        allowed=current_app.config['PARISH_REPORT_SCOPE']['ADMIN' if office=='main' else 'BURIAL_ADMIN']
+        allowed=current_app.config['PARISH_REPORT_SCOPE']['ADMIN']
         category=body.get('type') or None
         status=body.get('status') or None
         method=body.get('method') or None

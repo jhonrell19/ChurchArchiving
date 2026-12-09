@@ -26,6 +26,14 @@ type MassRecord = {
   hasTranscript: boolean
 }
 
+const MASS_UPLOAD_MAX_MB = 120
+
+function formatDuration(totalSeconds: number) {
+  const seconds = Math.round(totalSeconds)
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60), s = seconds % 60
+  return h ? `${h}h ${m}m` : m ? `${m}m ${s}s` : `${s}s`
+}
+
 export default function MassesPage({ initialTranscript }: { initialTranscript: number | null }) {
   const { toast, confirmAction } = useFeedback()
   const [playing, setPlaying] = useState<MassRecord | null>(null)
@@ -46,6 +54,17 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
   })
 
   const [file, setFile] = useState<File | null>(null)
+  // Duration comes from the file itself (HTMLMediaElement metadata).
+  const chooseMediaFile = async (chosen: File | null) => {
+    setFile(chosen)
+    setForm(previous => ({ ...previous, duration: '' }))
+    if (!chosen) return
+    if (chosen.size > MASS_UPLOAD_MAX_MB * 1024 * 1024) {
+      toast.warning(`Recordings can be up to ${MASS_UPLOAD_MAX_MB} MB. Use a YouTube link for longer ones.`)
+    }
+    const seconds = await readMediaDuration(chosen, 15000)
+    setForm(previous => ({ ...previous, duration: seconds ? formatDuration(seconds) : '' }))
+  }
   const [autoRecording, setAutoRecording] = useState<File | null>(null)
   const [autoAuthorized, setAutoAuthorized] = useState(false)
   const [autoPublish, setAutoPublish] = useState(false)
@@ -488,16 +507,11 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
             </div>
 
             <div>
-              <label className="block font-display text-sm tracking-wider text-emerald-950 mb-1">
-                Duration
-              </label>
-              <input
-                name="duration"
-                value={form.duration}
-                onChange={handleChange}
-                placeholder="1h 20m"
-                className={inputCls}
-              />
+              <p className="block font-display text-sm tracking-wider text-emerald-950 mb-1">Duration</p>
+              {/* Read from the uploaded file's metadata; there is no manual entry. */}
+              <p className={`${inputCls} bg-slate-50`} aria-live="polite">
+                {form.duration || (file ? 'Reading length from the file…' : 'Detected when you choose a file')}
+              </p>
             </div>
 
             <div>
@@ -535,7 +549,7 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
               <input
                 type="file"
                 accept=".mp4,.mp3,.wav,.m4a,.mov"
-                onChange={e => setFile(e.target.files?.[0] || null)}
+                onChange={e => void chooseMediaFile(e.target.files?.[0] || null)}
                 className={inputCls}
               />
             </div>

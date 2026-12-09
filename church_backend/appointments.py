@@ -14,7 +14,7 @@ def appointment_slots():
         return {'error':'Appointment booking is awaiting configuration.'},503
     role=g.user_role
     uid=int(g.user_id)
-    office='main' if role=='ADMIN' else 'burial'
+    office='main'
     if request.method=='GET':
         try:
             page=int(request.args.get('page',1))
@@ -29,7 +29,7 @@ def appointment_slots():
     body=request.get_json(silent=True) or {}
     action=body.get('action')
     if action=='create':
-        if role not in ('ADMIN','BURIAL_ADMIN'):return {'error':'Forbidden'},403
+        if role!='ADMIN':return {'error':'Forbidden'},403
         try:
             start=datetime.fromisoformat(body['startsAt'])
             cap=body['capacity']

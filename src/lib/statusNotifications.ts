@@ -58,8 +58,8 @@ export function deliveryKey(action: NotificationAction, req: NotificationSnapsho
     action === 'payment' ? req.paymentReference || '' : ''].join(':')
   return createHash('sha256').update(unique).digest('hex')
 }
-export function notificationOffice(sacramentType?: string | null): 'main' | 'burial' {
-  return ['ownership', 'land_agreement', 'burial'].includes(sacramentType || '') ? 'burial' : 'main'
+export function notificationOffice(_sacramentType?: string | null): 'main' {
+  return 'main'
 }
 /** Persist after Flask commit. Never compromise financial state on SMS failure. */
 export async function queueRequestNotification(action: NotificationAction, req: NotificationSnapshot) {
@@ -96,7 +96,7 @@ export async function queueRequestNotification(action: NotificationAction, req: 
   }
 }
 type Channel = 'email' | 'sms'
-type Office = 'main' | 'burial' | 'public'
+type Office = 'main' | 'public'
 async function dispatchChannel(id: number, office: Office, channel: Channel) {
   // Claim atomically across concurrent requests to avoid provider duplicates.
   const claimed = await prisma.notificationEvent.updateMany({

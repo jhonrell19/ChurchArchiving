@@ -17,11 +17,9 @@ export const STATUS_STYLE: Record<string, string> = {
 }
 
 export const REQUEST_ICONS: Record<string, string> = {
-  Baptismal: 'ti-droplet',
+  Baptismal: 'ti-certificate',
   Confirmation: 'ti-shield-check',
   Marriage: 'ti-rings',
-  'Certificate of Ownership': 'ti-file-certificate',
-  'Land Agreement': 'ti-file-contract',
 }
 
 export const inputCls =

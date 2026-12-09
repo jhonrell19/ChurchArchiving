@@ -58,7 +58,7 @@ class ValidationTests(unittest.TestCase):
         cases = [({"requesterName": "1"}, "requesting"), ({"personName": ""}, "church record"),
                  ({"relationship": "Neighbour"}, "relationship"), ({"contactNumber": "12"}, "mobile"),
                  ({"requesterEmail": "not-an-email"}, "email"), ({"recordDateHint": "2099"}, "future"),
-                 ({"sacramentType": "ownership"}, "Choose")]
+                 ({"sacramentType": "funeral"}, "Choose")]
         for patch, words in cases:
             with self.subTest(patch=patch):
                 fields, error = validate_walk_in({**BASE, **patch}, MAIN)
@@ -134,7 +134,7 @@ class WalkInDatabaseTests(unittest.TestCase):
         self.assertEqual(self.CertificateRequest.query.filter_by(requester_user_id=7).one().channel, "online")
 
     def test_only_staff_may_record_and_bad_input_saves_nothing(self):
-        for role in ("USER", "ADMIN", "BURIAL_ADMIN"):
+        for role in ("USER", "ADMIN"):
             with self.subTest(role=role):
                 self.assertEqual(status(self.call(self.create, role, 9, json=BASE)), 403)
         self.assertEqual(status(self.call(self.create, "STAFF", 3, json={**BASE, "personName": ""})), 400)

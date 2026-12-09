@@ -85,11 +85,9 @@ def main():
         dbpath=ROOT/'dev.db'
         log('WARN','DATABASE_URL is missing or nonstandard; assuming project-root dev.db')
     read_db(dbpath,'Prisma',{'User','Session','EmailVerificationToken','PasswordResetToken'})
-    read_db(ROOT/'church_backend/instance/archive.db','Flask',{'document','certificate_request','mass_record','cemetery_slot','cemetery_reservation','cemetery_payment','burial_record'})
+    read_db(ROOT/'church_backend/instance/archive.db','Flask',{'document','certificate_request','mass_record'})
     for x in ['baptism_form.png','confirmation_form.png','marriage_front.png','marriage_back.png']:
         pass
-    map_path=ROOT/'church_backend/uploads/cemetery/site_master_plan_reference.png'
-    log('PASS' if map_path.is_file() else 'WARN','Cemetery map asset', 'copy to persistent storage on the host' if not map_path.is_file() else '')
     tesseract=env_file_key('TESSERACT_CMD') or env_file_key('TESSERACT_PATH')
     found=(Path(tesseract).is_file() if tesseract else False) or bool(shutil.which('tesseract'))
     if not found and os.name=='nt': found=Path(r'C:\Program Files\Tesseract-OCR\tesseract.exe').is_file()
@@ -113,7 +111,7 @@ def main():
             ('Production runtime',env_file_key('SMART_PARISH_ENV')=='production'),
         ]
         for name,good in checks:log('PASS' if good else 'FAIL',name)
-        for category in ('BAPTISMAL','CONFIRMATION','MARRIAGE','OWNERSHIP','LAND_AGREEMENT','URGENT'):
+        for category in ('BAPTISMAL','CONFIRMATION','MARRIAGE','URGENT'):
             fee=env_file_key('CERT_FEE_'+category)
             log('PASS' if fee.isdigit() else 'FAIL','Approved fee configured: '+category)
     else:
@@ -123,7 +121,6 @@ def main():
         log('FAIL' if "bcrypt.hash(\n      'Admin12345'" in code else 'PASS','No hardcoded staff provisioning password detected')
     log('WARN','Admin MFA not implemented; do not enroll real staff without an approved MFA solution')
     log('WARN','Browser acceptance and external API settlement tests must be performed on hosting')
-    log('WARN','Cemetery inquiry/chat and SMS OTP are not implemented; do not claim production support')
     log('WARN','Full live browser, webhook, mail, role-access and upload persistence tests are still necessary')
     print(f'SUMMARY PASS={pass_count} WARN={warnings} FAIL={fail_count}')
     return 1 if fail_count else 0

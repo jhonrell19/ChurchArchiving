@@ -53,6 +53,7 @@ type CertificateRequest = {
   baseFee: number
   urgentFee: number
   totalFee: number
+  amountDue?: number
   paymentStatus: string
   paymentMethod: string | null
   qrphClaim?: QrphClaim | null
@@ -71,7 +72,6 @@ type CertificateRequest = {
 type Props = {
   readOnly?: boolean
   urgentOnly?: boolean
-  office?: 'main' | 'burial'
 }
 
 const FILTERS: ReqStatus[] = ['All', 'Pending', 'Approved', 'Ready', 'Released', 'Rejected']
@@ -84,13 +84,6 @@ const toDisplayType = (type: string) => {
       return 'Confirmation'
     case 'marriage':
       return 'Marriage'
-    case 'ownership':
-      return 'Certificate of Ownership'
-    case 'burial':
-    case 'death':
-      return 'Historical Burial Request'
-    case 'land_agreement':
-      return 'Land Agreement'
     default:
       return type
   }
@@ -152,7 +145,7 @@ const releaseFileName = (filepath: string | null) => {
   return normalized.split('/').pop() || 'Release document'
 }
 
-export default function RequestsPage({ urgentOnly = false, office = 'main', readOnly = false }: Props) {
+export default function RequestsPage({ urgentOnly = false, readOnly = false }: Props) {
   const { toast, confirmAction } = useFeedback()
   const [requests, setRequests] = useState<CertificateRequest[]>([])
   const [filter, setFilter] = useState<ReqStatus>('All')
@@ -221,9 +214,7 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
 
     try {
       setSearchingId(item.id)
-      const categories = item.sacramentType === 'ownership'
-        ? ['ownership', 'land_agreement']
-        : [item.sacramentType]
+      const categories = [item.sacramentType]
       const results = await Promise.all(categories.map(async category => {
         const res = await fetch(
           `/api/backend/api/archive/documents/${encodeURIComponent(category)}?q=${encodeURIComponent(query)}`,
@@ -469,15 +460,11 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
 
   const title = urgentOnly
     ? 'Urgent Requests'
-    : office === 'burial'
-      ? 'Burial Office Requests'
-      : 'Requests'
+    : 'Requests'
 
   const description = urgentOnly
     ? 'Process urgent requests using the same verified record-to-release workflow.'
-    : office === 'burial'
-      ? 'Find the correct burial or land record, verify it, then prepare the final document for release.'
-      : 'Find the correct archive record, verify it, then prepare the final document for release.'
+    : 'Find the correct archive record, verify it, then prepare the final document for release.'
 
   return (
     <div>
@@ -493,7 +480,7 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
         <p className="font-body text-slate-500 text-[14px] mt-1">{readOnly ? "Review certificate requests and verify requester information." : description}</p>
       </div>
 
-      {!readOnly && office === 'main' && (
+      {!readOnly && (
         <WalkInRequestForm onCreated={id => { void loadRequests(); setExpandedRequestId(id) }} />
       )}
       {!readOnly && (
@@ -939,6 +926,7 @@ export default function RequestsPage({ urgentOnly = false, office = 'main', read
                                 paymentStatus={item.paymentStatus}
                                 paymentMethod={item.paymentMethod}
                                 totalFee={item.totalFee}
+                                amountDue={item.amountDue}
                                 claim={item.qrphClaim}
                                 onSaved={loadRequests}
                               />

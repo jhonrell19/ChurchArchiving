@@ -56,8 +56,7 @@ class RecordingTests(unittest.TestCase):
 
 
 class WiringTests(unittest.TestCase):
-    def test_cemetery_and_homily_uploads_check_content(self):
-        self.assertIn("if not document_matches(extension, data[:16], data):", SERVER)
+    def test_homily_uploads_check_content(self):
         self.assertIn("if not recording_matches(os.path.splitext(secure_filename(file.filename or \"\"))[1], head):", SERVER)
 
 

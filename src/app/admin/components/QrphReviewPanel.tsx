@@ -19,6 +19,8 @@ type Props = {
   paymentStatus: string
   paymentMethod: string | null
   totalFee: number
+  /** Amount the parishioner was asked to pay (a demo charge when enabled). */
+  amountDue?: number
   claim: QrphClaim | null | undefined
   onSaved: () => Promise<void>
 }
@@ -31,7 +33,7 @@ const when = (iso: string | null) => iso
 /** Staff check a parishioner's QR Ph transfer against the parish PayMongo dashboard.
  * The parishioner's report alone never marks the request paid. */
 export default function QrphReviewPanel({
-  requestId, status, paymentStatus, paymentMethod, totalFee, claim, onSaved,
+  requestId, status, paymentStatus, paymentMethod, totalFee, amountDue, claim, onSaved,
 }: Props) {
   const { toast, confirmAction } = useFeedback()
   const [note, setNote] = useState('')
@@ -41,7 +43,10 @@ export default function QrphReviewPanel({
   const confirmedQr = paymentStatus === 'Paid' && paymentMethod === 'QRPH_VERIFIED' && claim?.status === 'confirmed'
   if (!claim || (!open && !confirmedQr)) return null
   const unreleased = status === 'Approved' || status === 'Ready'
-  const feeChanged = open && Math.round(claim.amount * 100) !== Math.round(totalFee * 100)
+  const cents = (value: number) => Math.round(value * 100)
+  const feeChanged = open && cents(claim.amount) !== cents(totalFee) &&
+    (amountDue === undefined || cents(claim.amount) !== cents(amountDue))
+  const demoCharge = cents(claim.amount) < cents(totalFee) && !feeChanged
 
   const send = async (action: 'confirm' | 'reject' | 'reverse') => {
     const text = note.trim()
@@ -88,7 +93,8 @@ export default function QrphReviewPanel({
         <div><dt className="text-slate-600">Reference number</dt>
           <dd className="font-mono text-base font-semibold text-slate-900">{claim.referenceNumber}</dd></div>
         <div><dt className="text-slate-600">Amount to find</dt>
-          <dd className="text-base font-semibold text-slate-900">{peso(claim.amount)}</dd></div>
+          <dd className="text-base font-semibold text-slate-900">{peso(claim.amount)}</dd>
+          {demoCharge && <dd className="text-xs text-slate-600">Demo charge for a {peso(totalFee)} certificate fee</dd>}</div>
         <div><dt className="text-slate-600">{open ? 'Reported' : 'Confirmed'}</dt>
           <dd className="text-slate-900">{when(open ? claim.submittedAt : claim.reviewedAt)}</dd></div>
       </dl>

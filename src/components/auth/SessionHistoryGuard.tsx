@@ -3,7 +3,7 @@
 import { useEffect } from 'react'
 
 const PRIVATE_ROOTS = [
-  '/admin', '/dashboard', '/staff', '/burial-admin', '/complete-profile',
+  '/admin', '/dashboard', '/staff', '/complete-profile',
   '/office-reports', '/claims', '/appointments',
 ]
 const isPrivatePage = () => PRIVATE_ROOTS.some(root =>
@@ -47,13 +47,12 @@ export default function SessionHistoryGuard() {
         const admin = path === '/admin' || path.startsWith('/admin/')
         const member = path === '/dashboard' || path.startsWith('/dashboard/') ||
           path === '/complete-profile' || path.startsWith('/complete-profile/')
-        const staff = path === '/staff' || path.startsWith('/staff/') ||
-          path === '/burial-admin' || path.startsWith('/burial-admin/')
+        const staff = path === '/staff' || path.startsWith('/staff/')
         const office = path === '/office-reports' || path.startsWith('/office-reports/')
         if ((admin && role !== 'ADMIN') ||
             (member && role !== 'USER') ||
-            (staff && !['STAFF', 'BURIAL_ADMIN'].includes(role)) ||
-            (office && !['ADMIN','STAFF','BURIAL_ADMIN'].includes(role))) {
+            (staff && !['STAFF'].includes(role)) ||
+            (office && !['ADMIN','STAFF'].includes(role))) {
           window.location.reload()
         }
       }).catch(() => {

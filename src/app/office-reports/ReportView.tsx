@@ -9,7 +9,7 @@ type Row = { month: string, type: string, channel: string, status: string, reque
 const CHANNELS: Record<string, string> = { online: 'Online', walk_in: 'Walk-in', imported: 'Historical' }
 const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })
 
-export default function ReportView({ officeHome, burial, supervisor }: { officeHome: string; burial: boolean, supervisor:boolean }) {
+export default function ReportView({ officeHome, supervisor }: { officeHome: string, supervisor:boolean }) {
   const [query, setQuery] = useState('')
   const [rows, setRows] = useState<Row[]>([])
   const [state, setState] = useState('Loading report…')
@@ -25,7 +25,7 @@ export default function ReportView({ officeHome, burial, supervisor }: { officeH
     }).catch(e => { if (!controller.signal.aborted) setState(e.message) })
     return () => controller.abort()
   }, [endpoint, refresh])
-  const types = burial ? ['burial', 'land_agreement', 'ownership'] : ['baptismal', 'confirmation', 'marriage']
+  const types = ['baptismal', 'confirmation', 'marriage']
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
   const byPayment = new URLSearchParams(query).get('basis') === 'paid'
   const chartTitle = byPayment ? 'Collections by certificate (PHP)' : 'Requests by certificate'
@@ -34,20 +34,21 @@ export default function ReportView({ officeHome, burial, supervisor }: { officeH
   return <main className={'office-page parish-workspace' + (officeHome==='/admin'?' administration-photo':'')}>
     <OfficeHeading title="Certificate activity" home={officeHome}/>
     <p>Choose the request date or the recorded payment date. Payment totals include cash and verified live PayMongo payments. Entries without a payment date are excluded from the payment-date view.</p>
-    <form className="parish-filters" onSubmit={e => {
-      e.preventDefault()
+    {/* Filters apply as soon as a value changes; there is no Apply button. */}
+    <form className="parish-filters" onSubmit={e => e.preventDefault()} onChange={e => {
+      const form = e.currentTarget
+      if (!form.checkValidity()) return
       const params = new URLSearchParams()
-      for (const [key, value] of new FormData(e.currentTarget)) if (value) params.set(key, String(value))
+      for (const [key, value] of new FormData(form)) if (value) params.set(key, String(value))
       setQuery(params.toString()); setRefresh(n => n + 1)
     }}>
       <label>Group by<select name="basis"><option value="created">Request date</option><option value="paid">Payment date</option></select></label>
       <label>From<input required name="from" type="date" defaultValue={today.slice(0, 8) + '01'} /></label>
       <label>Through<input required name="to" type="date" defaultValue={today} /></label>
-      <label>Certificate<select name="type"><option value="">All types</option>{types.map(t => <option key={t}>{t}</option>)}</select></label>
+      <label>Certificate<select name="type"><option value="">All types</option>{types.map(t => <option key={t} value={t}>{t[0].toUpperCase() + t.slice(1)}</option>)}</select></label>
       <label>Channel<select name="channel"><option value="">All channels</option><option value="online">Online</option><option value="walk_in">Walk-in</option></select></label>
       <label>Status<select name="status"><option value="">All statuses</option>{['Pending','Approved','Rejected','Ready','Released'].map(s => <option key={s}>{s}</option>)}</select></label>
-      <label>Payment<select name="method"><option value="">All methods</option><option value="CASH">Cash</option><option value="PAYMONGO_LIVE">QR Ph · live</option><option value="QRPH_VERIFIED">QR Ph · Staff-verified</option><option value="PAYMONGO_TEST">QR Ph · test</option></select></label>
-      <button>Apply filters</button>
+      <label>Payment<select name="method"><option value="">All methods</option><option value="CASH">Cash</option><option value="QRPH_VERIFIED">QR Ph · Staff-verified</option><option value="PAYMONGO_LIVE">PayMongo checkout</option></select></label>
     </form>
     {state ? <p role="status">{state}</p> : <>
       <section className="parish-metrics"><div>Requests<strong>{rows.reduce((v,r) => v+r.requests,0)}</strong></div><div>Collected<strong>{money.format(rows.reduce((v,r) => v+r.collected,0))}</strong></div></section>

@@ -28,7 +28,7 @@ class WebTranscriptionTests(unittest.TestCase):
         self.assertIn("paused", body["error"])
 
     def test_other_roles_are_denied(self):
-        for role in ("USER", "BURIAL_ADMIN"):
+        for role in ("USER", "STAFF"):
             with self.subTest(role=role):
                 self.context.user_role = role
                 self.assertEqual(self.transcribe(1)[1], 403)

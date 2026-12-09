@@ -14,10 +14,9 @@ export async function GET() {
   try {
     const [parishioners, staff, disabledStaff] = await Promise.all([
       prisma.user.count({ where: { role: 'USER' } }),
-      prisma.user.count({ where: { role: { in: ['STAFF', 'BURIAL_ADMIN'] } } }),
-      prisma.user.count({ where: { role: { in: ['STAFF', 'BURIAL_ADMIN'] }, accountEnabled: false } }),
+      prisma.user.count({ where: { role: { in: ['STAFF'] } } }),
+      prisma.user.count({ where: { role: { in: ['STAFF'] }, accountEnabled: false } }),
     ])
-    // Legacy burial tables can be absent on some evaluation installs.
     // Return a partial overview rather than making the entire dashboard fail.
     const results = await Promise.allSettled([
       prisma.$queryRaw<MonthPoint[]>`
@@ -30,16 +29,17 @@ export async function GET() {
       prisma.$queryRaw<MonthPoint[]>`
         SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month,
                COUNT(*)::int AS total
-          FROM parish_private.burial_record
-         WHERE created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') - interval '5 months')
+          FROM parish_private.document
+         WHERE active AND sacrament_type IN ('baptismal','confirmation','marriage')
+           AND created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') - interval '5 months')
          GROUP BY 1 ORDER BY 1
       `,
     ])
     const requestsByMonth = results[0].status === 'fulfilled' ? results[0].value : emptyMonths
-    const burialsByMonth = results[1].status === 'fulfilled' ? results[1].value : emptyMonths
+    const archivesByMonth = results[1].status === 'fulfilled' ? results[1].value : emptyMonths
     return NextResponse.json({
-      parishioners, staff, disabledStaff, requestsByMonth, burialsByMonth,
-      burialsAvailable: results[1].status === 'fulfilled',
+      parishioners, staff, disabledStaff, requestsByMonth, archivesByMonth,
+      archivesAvailable: results[1].status === 'fulfilled',
     },{headers:{'Cache-Control':'no-store'}})
   } catch {
     return NextResponse.json({ message: 'Overview unavailable' }, { status: 503 })

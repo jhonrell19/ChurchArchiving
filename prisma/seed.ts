@@ -5,14 +5,13 @@
  * To create missing development staff users once, set:
  *   SMART_PARISH_ENABLE_STAFF_SEED=yes
  *   SEED_MAIN_ADMIN_EMAIL / SEED_MAIN_ADMIN_PASSWORD
- *   SEED_BURIAL_ADMIN_EMAIL / SEED_BURIAL_ADMIN_PASSWORD
  * Do not commit these passwords, even to private repositories.
  */
 import 'dotenv/config'
 import { prisma } from '../src/lib/prisma'
 import bcrypt from 'bcryptjs'
 
-type StaffRole = 'ADMIN' | 'BURIAL_ADMIN'
+type StaffRole = 'ADMIN'
 async function createMissingStaff(emailEnv: string, passwordEnv: string, role: StaffRole, firstName: string) {
   const email = (process.env[emailEnv] || '').trim().toLowerCase()
   const password = process.env[passwordEnv] || ''
@@ -40,7 +39,6 @@ async function main() {
     return
   }
   await createMissingStaff('SEED_MAIN_ADMIN_EMAIL', 'SEED_MAIN_ADMIN_PASSWORD', 'ADMIN', 'Main')
-  await createMissingStaff('SEED_BURIAL_ADMIN_EMAIL', 'SEED_BURIAL_ADMIN_PASSWORD', 'BURIAL_ADMIN', 'Burial')
 }
 
 main().catch(error => {

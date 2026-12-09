@@ -30,7 +30,7 @@ class PaymentDateReportTests(unittest.TestCase):
               channel text DEFAULT 'online')"""))
             for i, (category, method, amount) in enumerate([
                 ("baptismal", "CASH", 50), ("baptismal", "PAYMONGO_TEST", 99),
-                ("burial", "CASH", 100), ("baptismal", "PAYMONGO_LIVE", 75)
+                ("funeral", "CASH", 100), ("baptismal", "PAYMONGO_LIVE", 75)
             ]):
                 db.session.execute(text("""INSERT INTO pg_temp.certificate_request
                     (id,sacrament_type,status,created_at,paid_at,payment_method,payment_status,total_fee) VALUES

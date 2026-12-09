@@ -21,7 +21,7 @@ export default function SlotList({staff}:{staff:boolean}){
     <label>Capacity<input name="capacity" type="number" min="1" max="200" defaultValue="1" required/></label>
     <button disabled={busy}>Add office slot</button></form>}
     <p role="status">{message}</p>{slots.map(s=><article key={s.id} className="border rounded-xl p-4 my-3 bg-white">
-      <strong>{s.office==='main'?'Parish office':'Burial office'}</strong> · {new Date(s.starts_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})} PHT
+      <strong>Parish office</strong> · {new Date(s.starts_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})} PHT
       <p>{s.reserved} of {s.capacity} booked</p>{!staff && <button disabled={busy || (!s.mine && s.reserved>=s.capacity)}
       onClick={()=>void act({action:s.mine?'cancel':'book',slotId:s.id})}>{s.mine?'Cancel my booking':'Book this slot'}</button>}</article>)}
     <nav className="parish-pager"><button disabled={page===1} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page}</span><button disabled={!next} onClick={()=>setPage(page+1)}>Next</button></nav></>

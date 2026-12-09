@@ -10,7 +10,7 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node.js was 
 
 Write-Host 'SMART PARISH LOGIN DIAGNOSTIC (READ-ONLY)' -ForegroundColor Cyan
 Write-Host 'This tool will not display your email, password, or password hash.'
-$email = (Read-Host 'Existing Main Admin or Burial Admin login email').Trim().ToLowerInvariant()
+$email = (Read-Host 'Existing Super Admin or Staff login email').Trim().ToLowerInvariant()
 if ($email -notmatch '^[^\s@]+@[^\s@]+\.[^\s@]+$') { throw 'Invalid email format.' }
 $privatePassword = Read-Host 'Enter the exact password that failed in the browser (hidden)' -AsSecureString
 $plainPtr = [IntPtr]::Zero

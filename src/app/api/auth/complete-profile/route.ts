@@ -65,7 +65,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json(
         {
           message:
-            'Enter a valid contact number for the selected country. This checks numbering rules, not ownership.',
+            'Enter a valid contact number for the selected country. This checks numbering rules, not who holds the number.',
         },
         { status: 400 }
       )

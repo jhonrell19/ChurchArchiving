@@ -12,7 +12,7 @@ Required env:
 
 The test substitutes one email token in its disposable clone because it cannot
 read Resend/Gmail inboxes; therefore actual email delivery must be tested
-manually. It does NOT bypass the verification API or ownership checks.
+manually. It does NOT bypass the verification API or requester checks.
 It uses opt-in synthetic CASH receipts; the cash-ledger migration/flag must
 be active on the clone, not on the actual parish deployment.
 """

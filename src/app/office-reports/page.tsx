@@ -7,5 +7,5 @@ export default async function Reports() {
   const user = await getCurrentUser()
   if (!user) redirect('/login')
   if (user.role === 'USER') redirect('/dashboard')
-  return <ReportView officeHome={getRoleHome(user.role)} burial={user.role === 'BURIAL_ADMIN'} supervisor={isSupervisor(user) && process.env.PARISH_EXTENDED_REPORTS==='enabled'} />
+  return <ReportView officeHome={getRoleHome(user.role)} supervisor={isSupervisor(user) && process.env.PARISH_EXTENDED_REPORTS==='enabled'} />
 }

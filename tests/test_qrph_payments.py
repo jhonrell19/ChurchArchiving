@@ -75,9 +75,9 @@ class ServerWiringTests(unittest.TestCase):
 
     def test_only_staff_confirms_and_checks_fee_and_scope(self):
         body = self._route_body("/api/requests/<int:request_id>/qrph-review")
-        self.assertIn('require_roles("STAFF", "BURIAL_ADMIN")', body)
+        self.assertIn('require_roles("STAFF")', body)
         self.assertIn("staff_can_access_request(cert)", body)
-        self.assertIn("!= int(claim[\"amount_cents\"])", body)
+        self.assertIn('int(claim["amount_cents"]) not in', body)
         self.assertIn('cert.payment_method = "QRPH_VERIFIED"', body)
 
     def test_qr_upload_is_super_admin_only(self):

@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { usePathname } from 'next/navigation'
 
-const offices = ['/admin', '/dashboard', '/staff', '/burial-admin', '/office-reports', '/appointments', '/claims']
+const offices = ['/admin', '/dashboard', '/staff', '/office-reports', '/appointments', '/claims']
 
 export default function ApiWorkspace({ children }: { children: ReactNode }) {
   const path = usePathname()

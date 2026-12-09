@@ -1,5 +1,6 @@
 import {publishedContent} from '@/lib/publishedSiteContent'
 import Footer from '../components/Footer'
+import HeaderCross from '@/components/HeaderCross'
 
 const TIMELINE = [
   { year: '1900',  title: 'Iglesia Católica Filipina Founded',       desc: 'Catholic Riego de Dios establishes the Iglesia Católica Filipina in Maragondon — two years before the IFI — after the Archbishop of Manila failed to act on the community\'s demands.' },
@@ -19,9 +20,9 @@ const VALUES = [
 
 // ── Reusable style tokens ──
 const S = {
-  label:    { fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '16px', letterSpacing: '3px', textTransform: 'uppercase' as const, display: 'block', marginBottom: '12px' },
-  h2:       { fontFamily: 'Arial, Helvetica, sans-serif', fontSize: 'clamp(18px,2.5vw,26px)', fontWeight: 600, marginBottom: '16px' },
-  body:     { fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '18px', lineHeight: 1.75 },
+  label:    { fontSize: '1rem', letterSpacing: '3px', textTransform: 'uppercase' as const, display: 'block', marginBottom: '12px' },
+  h2:       { fontWeight: 600, marginBottom: '16px' },
+  body:     { fontSize: '1.125rem', lineHeight: 1.75 },
   gold:     { color: '#783645' },
   navy:     { color: '#34292a' },
   muted:    { color: '#605351' },
@@ -54,8 +55,9 @@ export default async function AboutPage() {
         <div className="absolute inset-0 bg-grid-gold pointer-events-none" />
         <div style={{ position: 'relative', zIndex: 10, maxWidth: '560px', margin: '0 auto' }}>
           <SectionLabel text="Who We Are" dark />
-          <div style={{ fontSize: '36px', color: '#783645', marginBottom: '16px' }} className="animate-pulse-cross">✝</div>
-          <h1 style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: 'clamp(22px,4vw,36px)', fontWeight: 600, color: '#783645', marginBottom: '16px' }}>About Our Church</h1>
+          {/* Move <HeaderCross /> anywhere in this header to relocate the cross. */}
+          <HeaderCross className="mx-auto mb-4" />
+          <h1 style={{ color: '#783645', marginBottom: '16px' }}>About Our Church</h1>
           <p style={{ ...S.body, fontStyle: 'italic', color: '#605351', marginBottom: '24px' }}>A heritage of faith, independence, and service to the Filipino people since 1902.</p>
           <div className="gold-divider"><span /><span className="diamond" /><span /></div>
         </div>

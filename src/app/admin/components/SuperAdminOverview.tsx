@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 type MonthPoint = {month:string;total:number}
 type Overview = {
   parishioners:number;staff:number;disabledStaff:number;
-  requestsByMonth:MonthPoint[];burialsByMonth:MonthPoint[];burialsAvailable:boolean
+  requestsByMonth:MonthPoint[];archivesByMonth:MonthPoint[];archivesAvailable:boolean
 }
 type Audit = { id: number; action: string; user: string }
 
@@ -23,7 +23,7 @@ function MonthlyChart({title,points,loading,available=true,note}:{
   return <div className="role-card">
     <h4 className="text-lg font-bold mb-1">{title}</h4>
     <p className="text-sm text-slate-600 mb-4">{note}</p>
-    {!available?<p className="text-slate-600">Burial reporting is not available on this deployment.</p>
+    {!available?<p className="text-slate-600">Archive reporting is not available right now.</p>
       :loading?<p>Loading activity…</p>
       :!points?.length?<p className="text-slate-600">No entries in this period.</p>
       :<div className="space-y-2">{points.map(x=><div key={x.month}>
@@ -96,8 +96,8 @@ export default function SuperAdminOverview({
       <h3 className="role-subtitle mb-3">Monthly activity</h3>
       <div className="grid gap-4 xl:grid-cols-2">
         <MonthlyChart title="Certificate requests by month" points={overview?.requestsByMonth} loading={loading} note="Requests submitted in the last six months"/>
-        <MonthlyChart title="Burial records added by month" points={overview?.burialsByMonth} loading={loading}
-          available={overview?.burialsAvailable} note="Records entered, not necessarily burial service dates"/>
+        <MonthlyChart title="Parish records archived by month" points={overview?.archivesByMonth} loading={loading}
+          available={overview?.archivesAvailable} note="Baptismal, confirmation and marriage records added in the last six months"/>
       </div>
     </section>
     <div className="grid gap-5 xl:grid-cols-2">

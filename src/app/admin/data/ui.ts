@@ -1,13 +1,7 @@
 export const CERT_ICONS: Record<string, string> = {
-  Baptismal: 'ti-droplet',
+  Baptismal: 'ti-certificate',
   Confirmation: 'ti-shield-check',
   Marriage: 'ti-rings',
-  'Certificate of Ownership': 'ti-file-certificate',
-  ownership: 'ti-file-certificate',
-  'Land Agreement': 'ti-file-contract',
-  death: 'ti-candle',
-  burial: 'ti-candle',
-  land_agreement: 'ti-file-contract',
 }
 
 export const STATUS_STYLE: Record<string, string> = {

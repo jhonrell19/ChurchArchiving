@@ -1,12 +1,12 @@
 'use client'
 import { useCallback, useEffect, useState } from 'react'
 
-type ArchiveStats = { totalRecords: number; baptismal: number; confirmation: number; marriage: number; burial: number; landAgreement: number }
+type ArchiveStats = { totalRecords: number; baptismal: number; confirmation: number; marriage: number }
 type Request = {id: number; requesterName: string; sacramentType: string; status: string; personName?:string}
 type Summary = { requests: Request[]; counts?: Record<string,number> }
 
-export default function StaffHome({ openArchives, openRequests, openDeceased }:{
-  openArchives:()=>void;openRequests:()=>void;openDeceased:()=>void
+export default function StaffHome({ openArchives, openRequests }:{
+  openArchives:()=>void;openRequests:()=>void
 }) {
   const [stats,setStats]=useState<ArchiveStats|null>(null)
   const [requests,setRequests]=useState<Request[]>([])
@@ -30,7 +30,7 @@ export default function StaffHome({ openArchives, openRequests, openDeceased }:{
     <section className="role-banner">
       <p className="portal-eyebrow">Documents and certificates</p>
       <h2>Church Staff workspace</h2>
-      <p>Baptismal, confirmation, marriage and burial records, and the certificate requests that come with them.</p>
+      <p>Baptismal, confirmation and marriage records, and the certificate requests that come with them.</p>
     </section>
     {error && <div className="role-card flex flex-wrap items-center justify-between gap-3" role="status">
       <span>Some live figures could not be loaded.</span>
@@ -51,10 +51,9 @@ export default function StaffHome({ openArchives, openRequests, openDeceased }:{
     </section>
     <section>
       <h3 className="role-subtitle mb-3">What would you like to do?</h3>
-      <div className="grid gap-3 md:grid-cols-3">
+      <div className="grid gap-3 md:grid-cols-2">
         <button type="button" onClick={openArchives} className="role-action"><span>Find or archive a document</span><i className="ti ti-archive"/></button>
         <button type="button" onClick={openRequests} className="role-action"><span>Process a certificate request</span><i className="ti ti-file-certificate"/></button>
-        <button type="button" onClick={openDeceased} className="role-action"><span>View deceased records</span><i className="ti ti-file-text"/></button>
       </div>
     </section>
     <section className="role-card">

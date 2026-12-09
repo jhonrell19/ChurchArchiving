@@ -13,8 +13,7 @@ export const STAFF_SESSION_MAX_AGE_SECONDS = 60 * 60 * 12
 export function getRoleHome(role: Role) {
   switch (role) {
     case 'ADMIN': return '/admin'
-    case 'STAFF':
-    case 'BURIAL_ADMIN': return '/staff'
+    case 'STAFF': return '/staff'
     default: return '/dashboard'
   }
 }

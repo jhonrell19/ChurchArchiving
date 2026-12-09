@@ -17,6 +17,8 @@ export type TrackingRequest = {
   paymentReference?: string | null
   paidAt?: string | null
   totalFee?: number | null
+  amountDue?: number | null
+  qrphClaim?: { amount: number; status: string } | null
   createdAt?: string | null
   updatedAt?: string | null
   generatedFile?: string | null
@@ -194,7 +196,13 @@ export default function RequestTracking({
           <h4 className="text-base font-semibold text-slate-900">Payment tracking</h4>
           <p className="mt-1 text-sm font-semibold text-slate-900">{paymentLabel}</p>
           <dl className="mt-2 space-y-1.5 text-sm text-slate-700">
-            <div className="flex flex-wrap justify-between gap-x-2"><dt>Amount due</dt><dd className="font-semibold">{formatPhp(request.totalFee)}</dd></div>
+            <div className="flex flex-wrap justify-between gap-x-2"><dt>Certificate fee</dt><dd className="font-semibold">{formatPhp(request.totalFee)}</dd></div>
+            {request.qrphClaim?.status === 'confirmed' && Number(request.qrphClaim.amount) !== Number(request.totalFee) && (
+              <div className="flex flex-wrap justify-between gap-x-2"><dt>Amount paid (QR Ph demo charge)</dt><dd className="font-semibold">{formatPhp(request.qrphClaim.amount)}</dd></div>
+            )}
+            {!paid && request.amountDue != null && Number(request.amountDue) < Number(request.totalFee || 0) && (
+              <div className="flex flex-wrap justify-between gap-x-2"><dt>To pay now (demo charge)</dt><dd className="font-semibold">{formatPhp(request.amountDue)}</dd></div>
+            )}
             <div className="flex flex-wrap justify-between gap-x-2"><dt>Method</dt><dd className="font-medium">{paymentType}</dd></div>
             {request.paymentReference && (
               <div><dt className="font-medium">Payment / checkout reference</dt><dd className="break-all font-mono text-xs">{request.paymentReference}</dd></div>

@@ -7,13 +7,10 @@ import { flushPendingNotifications, notificationFeatureEnabled } from '@/lib/sta
 const json = (data: object, status = 200) =>
   NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 
-async function officesForStaff(): Promise<('main' | 'burial')[] | null> {
+async function officesForStaff(): Promise<'main'[] | null> {
   const user = await getCurrentUser()
   if (!user) return null
-  // Existing legacy Burial Admin can dispatch only their previous office
-  // until converted. STAFF operates one queue across both document offices.
-  if (user.role === 'STAFF') return ['main', 'burial']
-  if (user.role === 'BURIAL_ADMIN') return ['burial']
+  if (user.role === 'STAFF') return ['main']
   return null
 }
 

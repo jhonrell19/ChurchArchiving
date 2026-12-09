@@ -23,7 +23,7 @@ export async function GET() {
   const actor = await supervisor()
   if (!actor) return respond({ message: 'Forbidden' }, 403)
   const users = await prisma.user.findMany({
-    where: { role: { in: ['STAFF', 'BURIAL_ADMIN'] } },
+    where: { role: { in: ['STAFF'] } },
     orderBy: { id: 'asc' },
     take: 100,
     select: { id: true, email: true, firstName: true, surname: true, role: true,
@@ -124,7 +124,7 @@ export async function PATCH(req: NextRequest) {
     const action = passwordChange ? 'Changed password for' : nameChange ? 'Renamed' : enabled ? 'Enabled' : 'Disabled'
     const result = await prisma.$transaction(async tx => {
       const updated = await tx.user.updateMany({
-        where: { id: userId, role: { in: ['STAFF', 'BURIAL_ADMIN'] }, ...(passwordChange && { emailVerified: true }) },
+        where: { id: userId, role: { in: ['STAFF'] }, ...(passwordChange && { emailVerified: true }) },
         data,
       })
       if (updated.count !== 1) return 0

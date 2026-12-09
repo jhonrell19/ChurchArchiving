@@ -28,9 +28,7 @@ const LEGACY_IDENTITY_LABELS: Record<string, string> = {
 
 export default function RequestDetails({request: r, documentType, office=false}: {request: Details; documentType: string; office?:boolean}) {
   const isSacramental = SACRAMENTAL_CATEGORIES.has(r.sacramentType)
-  const subjectLabel = r.sacramentType === 'ownership'
-    ? 'Registered lot holder'
-    : r.sacramentType === 'land_agreement' ? 'Applicant / name on agreement' : 'Name on church record'
+  const subjectLabel = 'Name on church record'
 
   const specs = identityConfig[r.sacramentType as keyof typeof identityConfig] || []
   return <div className="request-detail-layout">
@@ -48,7 +46,7 @@ export default function RequestDetails({request: r, documentType, office=false}:
         .map(([key, label]) => [label, String(r.identity?.[key])] as [string, string]) : []),
       ...(r.identity ? [['Copy requested', r.identity.unredacted ? 'Unredacted' : 'Redacted'] as [string,string]] : []),
       ['Purpose', r.purpose],
-      [r.sacramentType === 'ownership' ? 'Agreement date (if known)' : 'Approximate record date / year', r.recordDateHint],
+      ['Approximate record date / year', r.recordDateHint],
       ['Identifying details', r.recordDetails],
       ['Priority', r.isUrgent ? 'Urgent' : 'Regular'],
     ]}/>

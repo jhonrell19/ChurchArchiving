@@ -14,7 +14,7 @@ export async function POST(req:Request) {
   const body=await req.json().catch(()=>null)
   if(typeof body?.policy==='string' && body.policy.trim().length>=20 && body.policy.length<=20000){
     await prisma.$executeRaw`INSERT INTO parish_private.policy_version(body,changed_by) VALUES(${body.policy.trim()},${user.id})`
-  }else if(['baptismal','confirmation','marriage','ownership','land_agreement'].includes(body?.category)
+  }else if(['baptismal','confirmation','marriage'].includes(body?.category)
     && Array.isArray(body.choices) && body.choices.length>0 && body.choices.length<=40 && body.choices.every((v:unknown)=>typeof v==='string'&&v.trim().length>0&&v.length<=100&&!v.includes('|'))){
     const choices=Array.from(new Set(body.choices.map((v:string)=>v.trim())))
     await prisma.$executeRaw`UPDATE parish_private.purpose_catalog SET choices=${JSON.stringify(choices)}::jsonb,

@@ -86,7 +86,6 @@ export default function LoginForm() {
           window.location.replace('/admin')
           break
         case 'STAFF':
-        case 'BURIAL_ADMIN':
           window.location.replace('/staff')
           break
         case 'USER':

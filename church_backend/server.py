@@ -810,12 +810,17 @@ def extract_text_from_path(file_path):
             image = ImageOps.exif_transpose(image)
             image = ImageOps.grayscale(image)
             image = ImageOps.autocontrast(image)
-            if image.width < 1300:
-                factor = min(2.0, 1300 / max(image.width, 1))
+            # About 1300px wide keeps typed text legible while limiting the work
+            # Tesseract does: phone photos and 300-dpi scans are scaled down,
+            # small images are scaled up.
+            factor = min(2.0, 1300 / max(image.width, 1))
+            if abs(factor - 1) > 0.05:
                 image = image.resize((int(image.width * factor), int(image.height * factor)))
             # PSM 6 reads horizontally across the label/value rows of typical
             # church form scans (PSM 3 often reads an entire label column first).
-            return pytesseract.image_to_string(image, config="--psm 6", timeout=45)
+            # OEM 1 (LSTM only) is faster than the combined engine.
+            return pytesseract.image_to_string(image, config="--oem 1 --psm 6",
+                                               timeout=int(os.getenv("OCR_TIMEOUT_SECONDS", "100")))
         except pytesseract.TesseractNotFoundError as exc:
             raise RuntimeError("Tesseract OCR application was not found on PATH.") from exc
         except RuntimeError as exc:

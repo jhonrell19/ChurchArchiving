@@ -103,7 +103,11 @@ def _split_names(value: str) -> dict[str, str]:
 
 def parse_official_form_fields(text: str, sacrament_type: str) -> dict[str, Any]:
     """Extract best-effort form data for the selected church template."""
-    lines = [x.strip() for x in (text or "")[:MAX_TEXT_CHARS].splitlines() if x.strip()]
+    # Page borders and table rules come through OCR as "|", "[", "]" etc. at the
+    # edges of each line; strip them so labels still start the line.
+    edge = re.compile(r"^[\s|!\[\]{}()_=~]+|[\s|!\[\]{}()_=~]+$")
+    lines = [edge.sub("", x) for x in (text or "")[:MAX_TEXT_CHARS].splitlines()]
+    lines = [x for x in lines if x.strip()]
     category = (sacrament_type or "").strip().lower()
     if category not in {"baptismal", "confirmation", "marriage"}:
         return {"recordData": {}, "archiveFields": {}, "warnings": ["Unsupported official form category."]}

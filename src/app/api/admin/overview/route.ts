@@ -23,7 +23,8 @@ export async function GET() {
         SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month,
                COUNT(*)::int AS total
           FROM parish_private.certificate_request
-         WHERE created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') - interval '5 months')
+         WHERE sacrament_type IN ('baptismal','confirmation','marriage')
+           AND created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') - interval '5 months')
          GROUP BY 1 ORDER BY 1
       `,
       prisma.$queryRaw<MonthPoint[]>`

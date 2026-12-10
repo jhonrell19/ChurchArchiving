@@ -1022,7 +1022,7 @@ def home():
 
 
 
-    documents = Document.query.filter_by(active=True)
+    documents = Document.query.filter(Document.active.is_(True), Document.sacrament_type.in_(MAIN_ADMIN_TYPES))
 
 
 
@@ -1052,7 +1052,7 @@ def home():
 
 def dashboard():
 
-    sacrament_types = ["baptismal", "marriage", "death", "hermana"]
+    sacrament_types = list(MAIN_ADMIN_TYPES)
 
 
 
@@ -1072,6 +1072,8 @@ def dashboard():
 
 def folder(sacrament_type):
 
+    if sacrament_type not in MAIN_ADMIN_TYPES:
+        return {"error": "Not found"}, 404
     documents = Document.query.filter_by(
 
         sacrament_type=sacrament_type,
@@ -1354,7 +1356,9 @@ def search():
 
             Document.person_name.contains(query),
 
-            Document.active == True
+            Document.active == True,
+
+            Document.sacrament_type.in_(MAIN_ADMIN_TYPES)
 
         ).all()
 
@@ -3118,6 +3122,7 @@ def api_get_requests():
                     history_hidden=False,
 
                 )
+                .filter(CertificateRequest.sacrament_type.in_(MAIN_ADMIN_TYPES))
 
             )
 

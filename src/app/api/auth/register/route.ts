@@ -21,6 +21,7 @@ import {
   validatePassword,
 } from '@/lib/validation'
 import { firstDetailError, validateMemberDetails } from '@/lib/memberDetails'
+import { membershipApprovalRequired, newMemberStatus } from '@/lib/membership'
 
 export async function POST(req: Request) {
   try {
@@ -158,7 +159,7 @@ export async function POST(req: Request) {
         email,
         password: hashedPassword,
         role: 'USER',
-        membershipStatus: 'pending',
+        membershipStatus: newMemberStatus(),
         emailVerified: false,
         memberProfile: {
           create: {
@@ -183,7 +184,9 @@ export async function POST(req: Request) {
     return NextResponse.json(
       {
         message: mail.sent
-          ? 'Account created. Verify your email, then wait for parish administrator approval before signing in.'
+          ? (membershipApprovalRequired()
+            ? 'Account created. Verify your email, then wait for parish administrator approval before signing in.'
+            : 'Account created. Open the link we emailed you to verify your address, then sign in.')
           : 'Account created but the email could not be delivered. Please use Resend Verification later or contact the parish office.',
         verificationRequired: true,
         phoneLineStatus: 'not_checked',

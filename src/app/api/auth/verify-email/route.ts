@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { hashAccountToken } from '@/lib/accountTokens'
+import { isActiveMember } from '@/lib/membership'
 
 export async function POST(req: Request) {
   try {
@@ -23,7 +24,7 @@ export async function POST(req: Request) {
       prisma.emailVerificationToken.deleteMany({ where: { userId: record.userId } }),
     ])
 
-    return NextResponse.json({ message: record.user.role === 'USER' && record.user.membershipStatus !== 'approved'
+    return NextResponse.json({ message: record.user.role === 'USER' && !isActiveMember(record.user.membershipStatus)
       ? 'Email verified. Parish administrator approval is required before you can sign in.'
       : 'Email verified. Continue to login.' })
   } catch (error) {

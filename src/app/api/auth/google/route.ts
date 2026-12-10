@@ -1,3 +1,4 @@
+import { isActiveMember, newMemberStatus } from '@/lib/membership'
 import { MFA_PENDING_COOKIE } from '@/lib/staffMfa'
 import {registerWithPolicy,PolicyChanged} from '@/lib/portalConfig'
 import { evidenceEnabled, pendingEvidenceResponse } from '@/lib/membershipEvidence'
@@ -183,7 +184,7 @@ export async function POST(request: Request) {
           firstName: payload.given_name?.trim() || null,
           surname: payload.family_name?.trim() || null,
           role: 'USER',
-          membershipStatus: 'pending',
+          membershipStatus: newMemberStatus(),
           emailVerified: true,
           googleSub,
         }, body?.policyVersion)
@@ -207,7 +208,7 @@ export async function POST(request: Request) {
     }
 
     // Google verifies email identity, not church membership.
-    if (user.membershipStatus !== 'approved') {
+    if (!isActiveMember(user.membershipStatus)) {
       if (evidenceEnabled() && user.emailVerified && user.membershipStatus === 'pending') return pendingEvidenceResponse(user.id)
       return NextResponse.json(
         { message: user.membershipStatus === 'rejected'

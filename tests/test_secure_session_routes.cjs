@@ -51,6 +51,7 @@ const fakePrisma = {
 }
 const validator = transpile('src/lib/sessionValidation.ts', name => {
   if (name === '@/lib/staffProvisioning') return transpile('src/lib/staffProvisioning.ts')
+  if (name === '@/lib/membership') return transpile('src/lib/membership.ts')
   if (name === 'server-only') return {}
   if (name === 'node:crypto') return crypto
   if (name === '@/lib/prisma') return { prisma: fakePrisma }
@@ -113,6 +114,10 @@ async function main(){
   assert.equal(await validator.validateSessionToken(TOKEN),null)
   record=valid(u())
   assert.equal((await validator.validateSessionToken(TOKEN)).id,6)
+  // Approval switched off (default): a verified pending parishioner may sign in.
+  record=valid(u({membershipStatus:'pending'}))
+  assert.equal((await validator.validateSessionToken(TOKEN)).id,6)
+  process.env.MEMBERSHIP_APPROVAL_REQUIRED='yes'
   for(const overrides of [
     {accountEnabled:false},{emailVerified:false},{membershipStatus:'pending'},
     {membershipStatus:'rejected'}, {emailVerified:false,membershipStatus:'staff_provisioned'},

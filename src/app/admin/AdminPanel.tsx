@@ -8,15 +8,15 @@ import MassesPage from './components/MassesPage'
 import AnnouncementsPage from './components/AnnouncementsPage'
 import SettingsPage from './components/SettingsPage'
 
-export default function AdminPanel({accountEmail,initialPage="dashboard",managePolicy=false,manageWebsite=false,manageStaff=false}:{
-  accountEmail:string;initialPage?:'settings'|'dashboard';managePolicy?:boolean;manageWebsite?:boolean;manageStaff?:boolean
+export default function AdminPanel({accountEmail,initialPage="dashboard",managePolicy=false,manageWebsite=false,manageStaff=false,membershipApprovalOn=false}:{
+  accountEmail:string;initialPage?:'settings'|'dashboard';managePolicy?:boolean;manageWebsite?:boolean;manageStaff?:boolean;membershipApprovalOn?:boolean
 }) {
   const [page,setPage]=useState<AdminPage>(initialPage)
   const navigate=(next:AdminPage)=>{setPage(next)}
   const label=ADMIN_NAV.find(item=>item.id===page)?.label||'Administrator'
   const links=[
     ...(manageStaff?[{href:'/admin/staff',text:'Church Staff accounts',icon:'ti-users'}]:[]),
-    {href:'/admin/member-approvals',text:'Membership approvals',icon:'ti-user-check'},
+    ...(membershipApprovalOn?[{href:'/admin/member-approvals',text:'Membership approvals',icon:'ti-user-check'}]:[]),
     {href:'/office-reports',text:'Reports and exports',icon:'ti-chart-bar'},
   ]
   return <WorkspaceShell title={label} role="Administrator" navigation={<>

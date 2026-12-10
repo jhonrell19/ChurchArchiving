@@ -294,10 +294,13 @@ def _generate_marriage(source_document, output_path):
 
 def generate_official_draft(cert_request, source_document, output_path):
     sacrament_type = (source_document.sacrament_type or '').strip().lower()
-    if sacrament_type == 'baptismal':
-        _generate_baptism(source_document, output_path)
-    elif sacrament_type == 'confirmation':
-        _generate_confirmation(source_document, output_path)
+    if sacrament_type in ('baptismal', 'confirmation'):
+        # The parish's own certificate design (official_preview.LAYOUTS).
+        try:
+            from official_preview import certificate_pdf
+        except ImportError:  # package import in tests
+            from .official_preview import certificate_pdf
+        certificate_pdf(source_document, output_path)
     elif sacrament_type == 'marriage':
         _generate_marriage(source_document, output_path)
     else:

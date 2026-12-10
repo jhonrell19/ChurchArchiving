@@ -37,6 +37,7 @@ from models import (
 )
 from document_templates import generate_official_draft, TemplateNotConfiguredError, TemplateDataError
 from certificate_preview import render_preview_png, PreviewUnavailable
+from official_preview import preview_png as official_preview_png
 from walk_in import validate_walk_in, valid_person_name, approximate_date
 from archive_matching import find_record
 from ocr_fields import parse_official_form_fields
@@ -55,6 +56,7 @@ from werkzeug.utils import secure_filename
 from io import BytesIO
 from types import SimpleNamespace
 
+import base64
 import os
 import posixpath
 import hmac
@@ -2591,7 +2593,7 @@ def api_archive_lookup():
                  "baptism": approximate, "confirmation": approximate, **optional}
         entry = _lookup_entry(kind, person, names[1] if kind != "marriage" else None,
                               names[2] if kind != "marriage" else None, extra)
-        outcome, _document_id, _confidence = _run_lookup(kind, entry)
+        outcome, document_id, _confidence = _run_lookup(kind, entry)
         # Audit the fact and outcome only, never the names searched.
         db.session.add(AuditLog(user=actor, action=f"Archive lookup ({kind}): {outcome}"))
         db.session.commit()
@@ -2599,7 +2601,19 @@ def api_archive_lookup():
         db.session.rollback()
         app.logger.exception("Archive lookup failed")
         return {"error": "The archive search is unavailable right now. You may still send your request for Staff to search."}, 503
-    return {"outcome": outcome}, 200
+    result = {"outcome": outcome}
+    if outcome == "found" and document_id:
+        # A single confident match: show the certificate for viewing only.
+        # Reduced size and watermarked; the stamped original is picked up
+        # at the parish office.
+        try:
+            document = db.session.get(Document, document_id)
+            if document and document.active:
+                png = official_preview_png(document)
+                result["preview"] = "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+        except Exception:
+            app.logger.exception("Certificate preview failed for a lookup")
+    return result, 200
 
 
 @app.route("/api/requests/walk-in", methods=["POST"])
@@ -3302,7 +3316,7 @@ def api_update_request_status(request_id):
         status = data.get("status")
         remarks = data.get("remarks")
 
-        allowed_statuses = {"Approved", "Rejected", "Released"}
+        allowed_statuses = {"Approved", "Rejected", "Ready", "Released"}
 
         if status not in allowed_statuses:
             return {"error": "Invalid status transition"}, 400
@@ -3311,7 +3325,7 @@ def api_update_request_status(request_id):
 
         allowed_transitions = {
             "Pending": {"Approved", "Rejected"},
-            "Approved": {"Rejected"},
+            "Approved": {"Ready", "Rejected"},
             "Ready": {"Released"},
             "Rejected": set(),
             "Released": set(),
@@ -3335,11 +3349,6 @@ def api_update_request_status(request_id):
         if status == "Released":
             if _payment_is_test_only(cert_request):
                 return {"error": "Test-mode payment cannot authorize a production certificate release."}, 409
-            if not cert_request.generated_file:
-                return {
-                    "error": "Attach the document before releasing it."
-                }, 400
-
             if cert_request.payment_status != "Paid" or cert_request.payment_method not in {"CASH", "PAYMONGO_LIVE", "QRPH_VERIFIED"}:
                 return {
                     "error": "Official release requires a verified real cash receipt or live payment."
@@ -3349,10 +3358,17 @@ def api_update_request_status(request_id):
             if release_error:
                 return {"error": release_error}, 400
 
+        if status == "Ready" and not cert_request.matched_document_id:
+            return {"error": "Verify the archive record before marking it ready for pickup."}, 400
+
         cert_request.status = status
 
         if remarks is not None:
             cert_request.remarks = remarks
+        elif status == "Ready":
+            cert_request.remarks = ("Your stamped certificate is ready for pickup at the parish office. "
+                                    "Bring a valid ID" + ("." if cert_request.payment_status == "Paid"
+                                                          else " and pay the fee at the office."))
 
         action = f"Updated request #{cert_request.id} status to {status}"
         if status == "Released":

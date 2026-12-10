@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "church_backend"))
 
 from archive_matching import FOUND, MULTIPLE, NONE, date_score, find_record, name_score  # noqa: E402
 from test_phase8_certificate_access import load_function, status  # noqa: E402
+from official_preview import preview_png  # noqa: E402
 
 
 def baptism(i, name, father=None, mother=None, date=None, on_record=""):
@@ -128,6 +129,7 @@ class LookupEndpoint(unittest.TestCase):
                      AuditLog=AuditLog, Document=Document, find_record=find_record,
                      valid_person_name=valid_person_name, approximate_date=approximate_date,
                      LOOKUP_HOURLY_LIMIT=10, LOOKUP_DAILY_LIMIT=30,
+                     official_preview_png=preview_png, base64=__import__("base64"),
                      require_roles=lambda *roles: None if g.user_role in roles else ({"error": "Forbidden"}, 403))
         load_function("_lookup_entry", scope)
         load_function("_run_lookup", scope)
@@ -142,10 +144,13 @@ class LookupEndpoint(unittest.TestCase):
     BODY = {"sacramentType": "baptismal", "personName": "Maria Halimbawa", "fatherFullName": "Jose Halimbawa",
             "motherFullName": "Lourdes Sampaguita", "date": "1990"}
 
-    def test_answers_only_the_outcome(self):
+    def test_found_returns_outcome_and_watermarked_preview_only(self):
         result = self.call(self.BODY)
-        self.assertEqual(result, ({"outcome": "found"}, 200))
-        text = json.dumps(result[0])
+        self.assertEqual(result[1], 200)
+        self.assertEqual(set(result[0]), {"outcome", "preview"})
+        self.assertEqual(result[0]["outcome"], "found")
+        self.assertTrue(result[0]["preview"].startswith("data:image/png;base64,"))
+        text = json.dumps({k: v for k, v in result[0].items() if k != "preview"})
         for private in ("Santos", "1990-03-12", '"id"', "fictional-1"):
             self.assertNotIn(private, text)
 

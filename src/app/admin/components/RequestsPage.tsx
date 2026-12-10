@@ -297,7 +297,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
 
   const updateStatus = async (
     item: CertificateRequest,
-    status: 'Approved' | 'Rejected' | 'Released'
+    status: 'Approved' | 'Rejected' | 'Ready' | 'Released'
   ) => {
     if (status === 'Approved' && !item.matchedDocumentId) {
       toast.warning('Find and select the matching archive record before approving this request.')
@@ -306,7 +306,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
 
     if (status === 'Released') {
       if (item.status !== 'Ready') {
-        toast.warning('The final release document must be prepared first.')
+        toast.warning('Mark the certificate ready for pickup first.')
         return
       }
       if (isTestCertificatePayment(item.paymentMethod)) {
@@ -315,10 +315,6 @@ export default function RequestsPage({ readOnly = false }: Props) {
       }
       if (!isConfirmedCertificatePayment(item.paymentStatus, item.paymentMethod)) {
         toast.warning('A verified live payment or official cash receipt is required before release.')
-        return
-      }
-      if (!item.generatedFile) {
-        toast.warning('Upload the final release document before releasing it.')
         return
       }
       const form = releaseForm(item.id)
@@ -334,10 +330,12 @@ export default function RequestsPage({ readOnly = false }: Props) {
 
     const remarks =
       status === 'Approved'
-        ? 'The archive record has been verified. Staff is preparing the final document.'
+        ? 'The archive record has been verified. The parish is preparing your stamped certificate.'
         : status === 'Rejected'
           ? 'Your request has been rejected. Please contact the parish office for more information.'
-          : 'Your official certificate was released at the parish office.'
+          : status === 'Ready'
+            ? undefined
+            : 'You picked up your stamped certificate at the parish office.'
 
     try {
       setBusyId(item.id)
@@ -359,7 +357,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
 
       await loadRequests()
       if (status === 'Approved') setActiveStep({ requestId: item.id, step: 'prepare' })
-      if (status === 'Released') setActiveStep({ requestId: item.id, step: 'release' })
+      if (status === 'Released' || status === 'Ready') setActiveStep({ requestId: item.id, step: 'release' })
     } catch (err) {
       console.warn('Update status error:', err)
       toast.error('Unable to update this request right now.')
@@ -507,7 +505,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
           >
             {FILTERS.map(status => (
               <option key={status} value={status}>
-                {status === 'All' ? 'All requests' : status} ({status === 'All'
+                {status === 'All' ? 'All requests' : status === 'Ready' ? 'Pickup queue (ready)' : status === 'Released' ? 'Picked up' : status} ({status === 'All'
                   ? Object.values(counts).reduce((sum, count) => sum + count, 0)
                   : counts[status] || 0})
               </option>
@@ -543,8 +541,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
             const canAutoGenerate = ['baptismal', 'confirmation', 'marriage'].includes(item.sacramentType)
             const canRelease =
               item.status === 'Ready' &&
-              isConfirmedCertificatePayment(item.paymentStatus, item.paymentMethod) &&
-              Boolean(item.generatedFile)
+              isConfirmedCertificatePayment(item.paymentStatus, item.paymentMethod)
 
             return (
               <div
@@ -775,7 +772,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
 
                         {activeStep.step === 'prepare' && (
                           <div className="space-y-4">
-                            <h3 className="text-lg font-semibold text-slate-900">Step 3 — Document preparation</h3>
+                            <h3 className="text-lg font-semibold text-slate-900">Step 3 — Prepare the stamped certificate</h3>
                             {!readOnly && ['Approved', 'Ready'].includes(item.status) ? (
                               <div className="space-y-4">
 
@@ -783,10 +780,10 @@ export default function RequestsPage({ readOnly = false }: Props) {
                         <div className="rounded-lg border border-blue-200 bg-white p-3 mb-3 flex items-center justify-between gap-3 flex-wrap">
                           <div>
                             <p className="font-display text-xs tracking-wider uppercase text-blue-700">
-                              Generated official-form draft
+                              Certificate ready to print
                             </p>
                             <p className="font-body text-sm text-navy-mid mt-1">
-                              Review this draft, complete signatures/legal fields when applicable, then upload the reviewed final document.
+                              Open, print on the parish template, then sign and stamp it.
                             </p>
                           </div>
                           <a
@@ -795,7 +792,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
                             rel="noopener noreferrer"
                             className="font-display text-xs tracking-wider text-blue-700 border border-blue-200 px-3 py-2 rounded-lg"
                           >
-                            Preview Draft
+                            Open to print
                           </a>
                         </div>
                       )}
@@ -823,50 +820,30 @@ export default function RequestsPage({ readOnly = false }: Props) {
 
                       {item.status === 'Approved' || item.status === 'Ready' ? (
                         <div className="space-y-3">
+                          <ol className="list-decimal space-y-1 pl-5 text-[15px] text-slate-800">
+                            <li>Print the certificate from the official template.</li>
+                            <li>Have it signed by the Parish Priest and apply the parish stamp.</li>
+                            <li>Mark it ready. The parishioner is notified to pick it up.</li>
+                          </ol>
                           <div className="flex items-center gap-2 flex-wrap">
-                            {canAutoGenerate ? (
-                            <button
-                              type="button"
-                              disabled={isBusy || !item.matchedDocumentId}
-                              onClick={() => void generateReleaseDocument(item)}
-                              className="font-display text-xs tracking-wider bg-blue-600 text-white px-3 py-2 rounded-lg disabled:opacity-40"
-                            >
-                              Generate Official Form Draft
-                            </button>
-                            ) : (
-                              <span className="font-body text-sm text-amber-800">
-                                No automatic official template is configured for this document type. Church Staff must verify the source record and upload the approved and signed final document below.
-                              </span>
-                            )}
                             {canAutoGenerate && (
-                              <span className="font-body text-sm text-slate-500">
-                                Then upload the reviewed/signed final certificate below.
+                              <button type="button" disabled={isBusy || !item.matchedDocumentId}
+                                onClick={() => void generateReleaseDocument(item)}
+                                className="min-h-11 rounded-lg bg-blue-600 px-4 text-[15px] font-semibold text-white disabled:opacity-40">
+                                <i className="ti ti-printer mr-2" aria-hidden="true" />Prepare certificate to print
+                              </button>
+                            )}
+                            {item.status === 'Approved' ? (
+                              <button type="button" disabled={isBusy || !item.matchedDocumentId}
+                                onClick={() => void updateStatus(item, 'Ready')}
+                                className="min-h-11 rounded-lg bg-emerald-700 px-4 text-[15px] font-semibold text-white disabled:opacity-40">
+                                <i className="ti ti-check mr-2" aria-hidden="true" />Stamped copy is ready for pickup
+                              </button>
+                            ) : (
+                              <span className="rounded-lg bg-emerald-50 px-3 py-2 text-[15px] font-semibold text-emerald-800">
+                                In the pickup queue. Record the pickup in Step 4.
                               </span>
                             )}
-                          </div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                          <input
-                            type="file"
-                            accept=".pdf,.docx,.jpg,.jpeg,.png"
-                            onChange={e =>
-                              setReleaseFiles(prev => ({
-                                ...prev,
-                                [item.id]: e.target.files?.[0] || null,
-                              }))
-                            }
-                            className="font-body text-sm text-slate-600 bg-white border border-slate-200 rounded-lg px-3 py-2"
-                          />
-                          <button
-                            type="button"
-                            disabled={isBusy || !releaseFiles[item.id]}
-                            onClick={() => void uploadReleaseDocument(item)}
-                            className="font-display text-xs tracking-wider bg-violet-600 text-white px-3 py-2 rounded-lg disabled:opacity-40"
-                          >
-                            {item.generatedFile ? 'Replace final document' : 'Mark ready with reviewed file'}
-                          </button>
-                          <span className="font-body text-sm text-slate-500">
-                            PDF is recommended. DOCX/JPG/PNG are also accepted.
-                          </span>
                           </div>
                         </div>
                       ) : (
@@ -891,7 +868,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
 
                         {activeStep.step === 'release' && (
                           <div className="space-y-4">
-                            <h3 className="text-lg font-semibold text-slate-900">Step 4 — Payment and office release</h3>
+                            <h3 className="text-lg font-semibold text-slate-900">Step 4 — Payment and pickup</h3>
                             <RequestTracking request={item} paymentOnly />
                             {!readOnly && (
                               <TestPaymentReconciliationPanel
@@ -950,7 +927,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
                                     I checked the recipient&apos;s valid ID{releaseForm(item.id).relationship === 'Authorized representative' ? ' and authorization letter' : ''}
                                   </label>
                                   <button type="button" className="portal-primary-btn min-h-11" disabled={isBusy}
-                                    onClick={() => void updateStatus(item, 'Released')}>Record release</button>
+                                    onClick={() => void updateStatus(item, 'Released')}>Record pickup</button>
                                 </fieldset>
                               ) : (
                                 <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

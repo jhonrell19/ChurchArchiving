@@ -29,6 +29,7 @@ export type TrackingRequest = {
   requesterName?: string | null
   sacramentType?: string | null
   personName?: string | null
+  pickupQueueNumber?: number | null
 }
 
 const formatPhp = (amount?: number | null) =>
@@ -113,8 +114,8 @@ export default function RequestTracking({
       ? 'You picked up the stamped certificate at the parish office. Thank you.'
       : status === 'Ready'
         ? paid
-          ? 'Your stamped certificate is ready. Pick it up at the parish office and bring a valid ID.'
-          : 'Your stamped certificate is ready. Pay at the parish office when you pick it up, and bring a valid ID.'
+          ? ('Your stamped certificate is ready. Pick it up at the parish office and bring a valid ID.' + (request.pickupQueueNumber ? ' Pickup queue no. ' + request.pickupQueueNumber + '.' : ''))
+          : ('Your stamped certificate is ready. Pay at the parish office when you pick it up, and bring a valid ID.' + (request.pickupQueueNumber ? ' Pickup queue no. ' + request.pickupQueueNumber + '.' : ''))
         : status === 'Approved'
           ? paid
             ? 'Payment is confirmed. The parish is preparing your stamped certificate.'

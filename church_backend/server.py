@@ -3055,6 +3055,42 @@ def _active_request_archive_cutoff():
     return value
 
 
+def pickup_queue_rows():
+    """Requests ready at the parish office, first ready = first served."""
+    return db.session.execute(text("""
+        SELECT r.id, COALESCE(MAX(h.changed_at), r.updated_at) AS ready_at
+          FROM parish_private.certificate_request r
+          LEFT JOIN parish_private.certificate_status_history h
+            ON h.request_id = r.id AND h.status = 'Ready'
+         WHERE r.status = 'Ready' AND r.sacrament_type IN ('baptismal', 'confirmation', 'marriage')
+         GROUP BY r.id, r.updated_at
+         ORDER BY ready_at, r.id
+    """)).all()
+
+
+def pickup_queue_positions():
+    return {row.id: index for index, row in enumerate(pickup_queue_rows(), start=1)}
+
+
+@app.route("/api/requests/pickup-queue", methods=["GET"])
+@require_roles("STAFF", "ADMIN")
+def pickup_queue():
+    rows = pickup_queue_rows()
+    ids = [row.id for row in rows]
+    records = {r.id: r for r in CertificateRequest.query.filter(CertificateRequest.id.in_(ids)).all()} if ids else {}
+    metadata = request_metadata(ids) if ids else {}
+    queue = []
+    for number, row in enumerate(rows, start=1):
+        record = records.get(row.id)
+        if not record:
+            continue
+        item = serialize_request(record, metadata)
+        item["pickupQueueNumber"] = number
+        item["readyAt"] = row.ready_at.isoformat() if row.ready_at else None
+        queue.append(item)
+    return {"queue": queue}, 200
+
+
 @app.route("/api/requests", methods=["GET"])
 
 def api_get_requests():
@@ -3205,7 +3241,15 @@ def api_get_requests():
         else:
             rows = query.order_by(CertificateRequest.id.desc()).all()
         metadata = request_metadata([row.id for row in rows])
-        return {"requests": [serialize_request(row, metadata) for row in rows], **meta}
+        items = [serialize_request(row, metadata) for row in rows]
+        try:
+            queue = pickup_queue_positions()
+            for item in items:
+                if item.get("status") == "Ready":
+                    item["pickupQueueNumber"] = queue.get(item["id"])
+        except Exception:
+            app.logger.exception("Pickup queue numbers unavailable")
+        return {"requests": items, **meta}
 
     except Exception as e:
 

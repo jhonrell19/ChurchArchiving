@@ -61,7 +61,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const user = await getCurrentUser()
-  if (!isSupervisor(user)) return json({ error: 'Super Admin access required.' }, 403)
+  if (!isSupervisor(user)) return json({ error: 'Administrator access required.' }, 403)
 
   const { id } = await params
   const massId = Number(id)

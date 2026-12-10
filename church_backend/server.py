@@ -163,8 +163,6 @@ from parish_fees import PARISH_FEES, CERTIFICATE_COPY_FEES
 
 # Missing/unspecified certificate prices are deliberately disabled for online checkout.
 CERTIFICATE_BASE_FEES = dict(CERTIFICATE_COPY_FEES)
-# Parish did not approve an urgent surcharge: default to zero.
-CERTIFICATE_URGENT_FEE = 0
 
 
 # Editable certificate-request fee catalog.
@@ -173,7 +171,6 @@ FEE_CODES = (
     "baptismal",
     "confirmation",
     "marriage",
-    "urgent",
 )
 
 
@@ -643,7 +640,7 @@ def can_access_filepath(filepath):
         draft_request = CertificateRequest.query.filter(draft_path_matches).first()
         return draft_request is not None
 
-    # Super Admin may access Homily media only, never certificate files.
+    # Administrator may access Homily media only, never certificate files.
     if role == "ADMIN":
         return normalized.startswith(("uploads/masses/", "uploads/transcriptions/"))
 
@@ -2835,25 +2832,13 @@ def api_create_request():
         # Get the current certificate prices set by Main Admin
         published_fees = get_certificate_fees()
 
-        current_urgent_fee = published_fees["urgent"]
-
-        if is_urgent and current_urgent_fee == 0:
-            return {
-                "error": "Urgent processing is not currently available."
-            }, 400
-
         # Use the price configured by Main Admin
         base_fee = published_fees[sacrament_type]
 
-        urgent_fee = (
-            current_urgent_fee if is_urgent else 0
-        )
+        urgent_fee = 0  # column kept for old rows; urgent processing is abolished
 
         # Store the quoted price for this request
-        total_fee = (
-            base_fee
-            + urgent_fee
-        )
+        total_fee = base_fee
 
 
 
@@ -2968,15 +2953,7 @@ def api_create_request():
 
 
 
-        priority_text = (
-
-            "URGENT"
-
-            if is_urgent
-
-            else "regular"
-
-        )
+        priority_text = "regular"
 
 
 
@@ -3158,31 +3135,6 @@ def api_get_requests():
 
 
 
-            if priority == "urgent":
-
-
-
-                query = query.filter(
-
-                    CertificateRequest
-
-                    .is_urgent.is_(True)
-
-                )
-
-
-
-            elif priority == "regular":
-
-
-
-                query = query.filter(
-
-                    CertificateRequest
-
-                    .is_urgent.is_(False)
-
-                )
 
 
 
@@ -3214,10 +3166,9 @@ def api_get_requests():
 
         if request.args.get("summary") == "counts":
             counts = query.with_entities(
-                CertificateRequest.status, CertificateRequest.is_urgent, func.count(CertificateRequest.id)
-            ).group_by(CertificateRequest.status, CertificateRequest.is_urgent).all()
-            return {"pending": sum(n for status, urgent, n in counts if status == "Pending" and not urgent),
-                    "urgent": sum(n for status, urgent, n in counts if urgent and status not in {"Rejected", "Released"})}
+                CertificateRequest.status, func.count(CertificateRequest.id)
+            ).group_by(CertificateRequest.status).all()
+            return {"pending": sum(n for status, n in counts if status == "Pending")}
 
         meta = {}
         if "page" in request.args:
@@ -4239,7 +4190,7 @@ def api_update_mass_transcription(mass_id):
 
         mass.summary_text = summary_text
 
-        # An automatic AI draft stays private ("In Progress") until a Super Admin
+        # An automatic AI draft stays private ("In Progress") until a Administrator
         # reviews it and saves without draft, which publishes it ("Transcribed").
         is_draft = data.get("draft") is True
         mass.status = "In Progress" if is_draft else "Transcribed"
@@ -5000,7 +4951,7 @@ def certificate_pricing():
             return denied
 
         if os.getenv("PARISH_SUPER_ADMIN_ID") and str(g.user_id) != os.environ["PARISH_SUPER_ADMIN_ID"]:
-            return {"error":"Super Admin access is required to edit fees."},403
+            return {"error":"Administrator access is required to edit fees."},403
 
         payload = request.get_json(silent=True)
         if not isinstance(payload, dict):
@@ -5012,7 +4963,7 @@ def certificate_pricing():
 
         if set(submitted) != set(FEE_CODES):
             return {
-                "error": "Submit all certificate fees and the urgent surcharge."
+                "error": "Submit all certificate fees."
             }, 400
 
         validated = {}
@@ -5098,9 +5049,7 @@ def certificate_pricing():
         "fees": {
             code: fees[code]
             for code in FEE_CODES
-            if code != "urgent"
         },
-        "urgentFee": fees["urgent"],
         "currency": "PHP",
         "onlinePaymentMode": configured_mode,
         "onlineCheckoutConfigured": online_checkout_configured,
@@ -5145,7 +5094,7 @@ def _paymongo_mode():
         # The approval must match the fees actually charged: the ones published
         # in the fee editor (database), not the starter catalog in config/.
         published = get_certificate_fees()
-        for category in ('BAPTISMAL', 'CONFIRMATION', 'MARRIAGE', 'URGENT'):
+        for category in ('BAPTISMAL', 'CONFIRMATION', 'MARRIAGE'):
             value = os.getenv('CERT_FEE_' + category)
             if value is None or not value.isdigit():
                 raise ValueError('All live certificate fees must be explicitly configured, including unpriced categories as 0.')

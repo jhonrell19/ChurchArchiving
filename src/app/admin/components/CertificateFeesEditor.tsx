@@ -8,7 +8,6 @@ const FEE_FIELDS = [
   { code: 'baptismal', label: 'Baptismal Certificate' },
   { code: 'confirmation', label: 'Confirmation Certificate' },
   { code: 'marriage', label: 'Marriage Certificate' },
-  { code: 'urgent', label: 'Urgent Processing Surcharge' },
 ] as const
 
 type FeeCode = (typeof FEE_FIELDS)[number]['code']
@@ -37,10 +36,7 @@ export default function CertificateFeesEditor() {
           throw new Error(data.error || 'Unable to load fees.')
         }
 
-        const catalog = {
-          ...data.fees,
-          urgent: data.urgentFee,
-        }
+        const catalog = { ...data.fees }
 
         const loaded = {} as FeeInputs
 
@@ -150,7 +146,7 @@ export default function CertificateFeesEditor() {
 
       {values && (
         <div className="space-y-4">
-          {FEE_FIELDS.filter(field => field.code !== 'urgent').map(field => (
+          {FEE_FIELDS.map(field => (
             <div
               key={field.code}
               className="flex items-center justify-between gap-4 border-b border-slate-100 pb-3"

@@ -6,7 +6,7 @@ import {noticeMutationIsSameOrigin,removeObject} from '@/lib/noticeStudio'
 export const runtime='nodejs'
 export async function DELETE(req:NextRequest,{params}:{params:Promise<{id:string;mediaId:string}>}){
   const actor=await getCurrentUser()
-  if(!isSupervisor(actor))return NextResponse.json({message:'Super Admin required'},{status:403})
+  if(!isSupervisor(actor))return NextResponse.json({message:'Administrator required'},{status:403})
   if(!noticeMutationIsSameOrigin(req))return NextResponse.json({message:'Invalid request origin'},{status:403})
   const {id,mediaId}=await params
   const noticeId=Number(id)

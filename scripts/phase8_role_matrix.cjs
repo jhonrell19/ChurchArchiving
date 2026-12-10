@@ -42,7 +42,7 @@ const endpoints = [
   ['POST','api/claims/9/review'], ['GET','api/user/dashboard-summary'],
 ]
 if (require.main === module) {
-  console.log('| Method | Endpoint | Super Admin | Church Staff | Parishioner |')
+  console.log('| Method | Endpoint | Administrator | Church Staff | Parishioner |')
   console.log('|---|---|:---:|:---:|:---:|')
   for (const [method, endpoint] of endpoints) {
     const roles = ['ADMIN','STAFF','USER'].map(role =>

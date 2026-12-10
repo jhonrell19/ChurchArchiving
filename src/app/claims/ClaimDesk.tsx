@@ -43,7 +43,7 @@ export default function ClaimDesk({applicant}:{applicant:boolean}) {
           void submit(base+'/'+row.id+'/review',{method:'POST',headers:{'Content-Type':'application/json'},
             body:JSON.stringify({decision:fields.get('decision'),reason:fields.get('reason'),certificate:fields.get('certificate'),checked:fields.has('checked')})})
         }}><label>Decision<select name="decision"><option value="approved">Approve</option><option value="rejected">Reject</option>
-          {row.status==='pending' && <option value="disputed">Escalate to Super Admin</option>}</select></label>
+          {row.status==='pending' && <option value="disputed">Escalate to Administrator</option>}</select></label>
           <label>Matching certificate number<input name="certificate" maxLength={100}/></label>
           <label><input type="checkbox" name="checked"/>I checked the proof, owner and certificate.</label>
           <label>Review reason<input required minLength={5} maxLength={500} name="reason"/></label><button disabled={busy}>Record decision</button>

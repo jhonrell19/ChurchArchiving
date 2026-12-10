@@ -71,7 +71,6 @@ type CertificateRequest = {
 
 type Props = {
   readOnly?: boolean
-  urgentOnly?: boolean
 }
 
 const FILTERS: ReqStatus[] = ['All', 'Pending', 'Approved', 'Ready', 'Released', 'Rejected']
@@ -145,7 +144,7 @@ const releaseFileName = (filepath: string | null) => {
   return normalized.split('/').pop() || 'Release document'
 }
 
-export default function RequestsPage({ urgentOnly = false, readOnly = false }: Props) {
+export default function RequestsPage({ readOnly = false }: Props) {
   const { toast, confirmAction } = useFeedback()
   const [requests, setRequests] = useState<CertificateRequest[]>([])
   const [filter, setFilter] = useState<ReqStatus>('All')
@@ -174,7 +173,7 @@ export default function RequestsPage({ urgentOnly = false, readOnly = false }: P
     setLoadError(false)
     try {
       setLoading(true)
-      const priority = urgentOnly ? 'urgent' : 'all'
+      const priority = 'all'
       const res = await fetch(`/api/backend/api/requests?priority=${priority}&page=${page}&status=${encodeURIComponent(filter)}&q=${encodeURIComponent(query)}`, {
         cache: 'no-store',
       })
@@ -202,7 +201,7 @@ export default function RequestsPage({ urgentOnly = false, readOnly = false }: P
   useEffect(() => {
     queueMicrotask(() => void loadRequests())
     return () => { serial.current++ }
-  }, [urgentOnly, page, filter, query])
+  }, [page, filter, query])
 
   const searchArchive = async (item: CertificateRequest) => {
     const query = (searchTerms[item.id] ?? item.personName).trim()
@@ -458,24 +457,15 @@ export default function RequestsPage({ urgentOnly = false, readOnly = false }: P
 
   const filtered = requests.filter(r => filter === 'All' || r.status === filter)
 
-  const title = urgentOnly
-    ? 'Urgent Requests'
-    : 'Requests'
+  const title = 'Requests'
 
-  const description = urgentOnly
-    ? 'Process urgent requests using the same verified record-to-release workflow.'
-    : 'Find the correct archive record, verify it, then prepare the final document for release.'
+  const description = 'Find the correct archive record, verify it, then prepare the final document for release.'
 
   return (
     <div>
       <div className="mb-6">
         <div className="flex items-center gap-2 flex-wrap">
           <h2 className="font-display text-navy-mid text-xl font-semibold">{title}</h2>
-          {urgentOnly && (
-            <span className="font-display text-xs tracking-wider uppercase bg-orange-100 text-orange-700 border border-orange-200 px-2 py-1 rounded-full">
-              Priority Queue
-            </span>
-          )}
         </div>
         <p className="font-body text-slate-500 text-[14px] mt-1">{readOnly ? "Review certificate requests and verify requester information." : description}</p>
       </div>
@@ -560,7 +550,7 @@ export default function RequestsPage({ urgentOnly = false, readOnly = false }: P
               <div
                 key={item.id}
                 className={`bg-white rounded-xl overflow-hidden border shadow-sm ${
-                  item.isUrgent ? 'border-orange-200' : 'border-slate-200'
+                  'border-slate-200'
                 }`}
               >
                 <button
@@ -577,14 +567,12 @@ export default function RequestsPage({ urgentOnly = false, readOnly = false }: P
                   <span className="flex items-center gap-3 min-w-0">
                     <span
                       className={`w-10 h-10 rounded-lg border flex items-center justify-center flex-shrink-0 ${
-                        item.isUrgent
-                          ? 'bg-orange-50 border-orange-200'
-                          : 'bg-amber-50 border-amber-200'
+                        'bg-amber-50 border-amber-200'
                       }`}
                     >
                       <i
                         className={`ti ${getRequestIcon(item.sacramentType)} ${
-                          item.isUrgent ? 'text-orange-600' : 'text-gold'
+                          'text-gold'
                         } text-[17px]`}
                       />
                     </span>
@@ -605,11 +593,6 @@ export default function RequestsPage({ urgentOnly = false, readOnly = false }: P
                         {item.qrphClaim?.status === 'submitted' && (
                           <span className="rounded-full border border-violet-300 bg-violet-100 px-2 py-0.5 text-xs font-semibold text-violet-800">
                             QR Ph payment to check
-                          </span>
-                        )}
-                        {item.isUrgent && (
-                          <span className="font-display text-xs tracking-wider uppercase bg-orange-100 text-orange-700 border border-orange-200 px-2 py-0.5 rounded-full">
-                            Urgent
                           </span>
                         )}
                       </span>

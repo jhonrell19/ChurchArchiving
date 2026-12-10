@@ -8,7 +8,7 @@ $original = (Get-Location).Path
 $mainSecure = $null
 try {
     Set-Location $root
-    Write-Host 'Rotating the EXISTING Super Admin credential (no new accounts will be created).'
+    Write-Host 'Rotating the EXISTING Administrator credential (no new accounts will be created).'
     $env:MAIN_ADMIN_EMAIL = (Read-Host 'Current Main Admin login email').Trim()
     $mainSecure = Read-Host 'New unique Main Admin password (16+ characters, hidden)' -AsSecureString
 

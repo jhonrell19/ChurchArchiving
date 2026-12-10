@@ -11,7 +11,7 @@ async function allowed(){
   return isSupervisor(actor)
 }
 export async function GET(){
-  if(!await allowed())return json({message:'Super Admin required'},403)
+  if(!await allowed())return json({message:'Administrator required'},403)
   if(!notificationFeatureEnabled())return json({enabled:false,pending:0})
   try{
     const pending=await prisma.notificationEvent.count({
@@ -21,7 +21,7 @@ export async function GET(){
   }catch{return json({message:'Announcement delivery queue not configured.'},503)}
 }
 export async function POST(req:Request){
-  if(!await allowed())return json({message:'Super Admin required'},403)
+  if(!await allowed())return json({message:'Administrator required'},403)
   if(!noticeMutationIsSameOrigin(req))return json({message:'Invalid request origin'},403)
   if(!notificationFeatureEnabled())return json({message:'Notification outbox is disabled'},503)
   try{

@@ -68,7 +68,7 @@ export function validatePassword(password: string, context: { email?: string; na
   return errors
 }
 
-/** Staff and Super Admin keep the stricter rule (they also use MFA). */
+/** Staff and Administrator keep the stricter rule (they also use MFA). */
 export function validateStaffPassword(password: string) {
   const errors: string[] = []
   if (password.length < 12) errors.push('at least 12 characters')

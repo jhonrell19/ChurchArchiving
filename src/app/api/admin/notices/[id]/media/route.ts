@@ -10,7 +10,7 @@ type Context={params:Promise<{id:string}>}
 const json=(d:object,status=200)=>NextResponse.json(d,{status,headers:{'Cache-Control':'no-store'}})
 export async function POST(req:NextRequest,ctx:Context) {
   const actor=await getCurrentUser()
-  if(!isSupervisor(actor))return json({message:'Super Admin required'},403)
+  if(!isSupervisor(actor))return json({message:'Administrator required'},403)
   if(!noticeMutationIsSameOrigin(req))return json({message:'Invalid request origin'},403)
   const id=Number((await ctx.params).id)
   if(!Number.isSafeInteger(id)||id<=0)return json({message:'Invalid announcement'},400)

@@ -1092,23 +1092,19 @@ if (
                   <div
                     key={req.id}
                     className={`bg-white rounded-xl p-5 border shadow-sm ${
-                      req.isUrgent
-                        ? 'border-orange-200'
-                        : 'border-gold/20'
+                      'border-gold/20'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-4 flex-wrap">
                       <div className="flex items-center gap-3">
                         <div
                           className={`w-10 h-10 rounded-lg border flex items-center justify-center flex-shrink-0 ${
-                            req.isUrgent
-                              ? 'bg-orange-50 border-orange-200'
-                              : 'bg-gold/10 border-gold/20'
+                            'bg-gold/10 border-gold/20'
                           }`}
                         >
                           <i
                             className={`ti ${getRequestIcon(req.sacramentType)} ${
-                              req.isUrgent ? 'text-orange-600' : 'text-gold'
+                              'text-gold'
                             } text-[17px]`}
                           />
                         </div>
@@ -1118,12 +1114,6 @@ if (
                             <p className="font-display text-navy-mid text-[13px] font-semibold">
                               {displayType}
                             </p>
-
-                            {req.isUrgent && (
-                              <span className="font-display text-[9px] tracking-wider uppercase bg-orange-100 text-orange-700 border border-orange-200 px-2 py-0.5 rounded-full">
-                                Urgent
-                              </span>
-                            )}
                           </div>
 
                           <p className="font-body text-[#7890a6] text-[11px] mt-0.5">

@@ -111,7 +111,7 @@ def main():
             ('Production runtime',env_file_key('SMART_PARISH_ENV')=='production'),
         ]
         for name,good in checks:log('PASS' if good else 'FAIL',name)
-        for category in ('BAPTISMAL','CONFIRMATION','MARRIAGE','URGENT'):
+        for category in ('BAPTISMAL','CONFIRMATION','MARRIAGE'):
             fee=env_file_key('CERT_FEE_'+category)
             log('PASS' if fee.isdigit() else 'FAIL','Approved fee configured: '+category)
     else:

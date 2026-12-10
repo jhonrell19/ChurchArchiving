@@ -11,7 +11,7 @@ export const dynamic='force-dynamic'
 const json=(data:object,status=200)=>NextResponse.json(data,{status,headers:{'Cache-Control':'no-store'}})
 export async function GET(){
   const actor=await getCurrentUser()
-  if(!isSupervisor(actor))return json({message:'Super Admin required'},403)
+  if(!isSupervisor(actor))return json({message:'Administrator required'},403)
   try{
     const rows=await prisma.$queryRaw<NoticeRow[]>`
       SELECT a.id,a.title,a.body,a.category,a.announcement_date AS date,
@@ -36,7 +36,7 @@ export async function GET(){
 }
 export async function POST(req:NextRequest){
   const actor=await getCurrentUser()
-  if(!isSupervisor(actor))return json({message:'Super Admin required'},403)
+  if(!isSupervisor(actor))return json({message:'Administrator required'},403)
   if(!noticeMutationIsSameOrigin(req))return json({message:'Invalid request origin'},403)
   const parsed=parseNotice(await req.json().catch(()=>null))
   if(!parsed)return json({message:'Enter a title, body, publication start/end, and a valid event date. Maximum publication period: 366 days.'},400)

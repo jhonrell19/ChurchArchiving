@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useFeedback } from '@/components/ui/FeedbackProvider'
 
-/** Super Admin: upload the parish's QR Ph code (from PayMongo → In-Store QR PH).
+/** Administrator: upload the parish's QR Ph code (from PayMongo → In-Store QR PH).
  * Parishioners scan it to pay; Staff confirm each payment in the PayMongo dashboard. */
 export default function PaymentQrUpload() {
   const { toast } = useFeedback()

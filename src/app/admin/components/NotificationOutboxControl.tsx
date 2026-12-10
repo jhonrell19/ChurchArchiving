@@ -25,7 +25,7 @@ export default function NotificationOutboxControl() {
   useEffect(() => { void refresh() }, [refresh])
   if (!enabled) return (
     <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-      {note || 'Automatic SMS/email updates are disabled. Super Admin must apply the notification database migrations and configure the private Render notification settings before enabling delivery.'}
+      {note || 'Automatic SMS/email updates are disabled. Administrator must apply the notification database migrations and configure the private Render notification settings before enabling delivery.'}
     </p>
   )
   const send = async () => {

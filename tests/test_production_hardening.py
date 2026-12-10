@@ -9,7 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-PUBLISHED_FEES = {'baptismal': 300, 'confirmation': 200, 'marriage': 1000, 'urgent': 0}
+PUBLISHED_FEES = {'baptismal': 300, 'confirmation': 200, 'marriage': 1000}
 
 def payment_config(published=None):
     tree = ast.parse((ROOT / 'church_backend/server.py').read_text())
@@ -56,8 +56,7 @@ class PaymentConfigTests(unittest.TestCase):
 LIVE_READY = dict(PAYMONGO_MODE='live', PAYMONGO_SECRET_KEY='sk_live_fake',
                   SMART_PARISH_ENV='production', PAYMONGO_LIVE_ENABLED='YES', CERT_FEES_APPROVED='YES',
                   APP_BASE_URL='https://parish.example.org', FLASK_DEBUG='0',
-                  CERT_FEE_BAPTISMAL='300', CERT_FEE_CONFIRMATION='200', CERT_FEE_MARRIAGE='1000',
-                  CERT_FEE_URGENT='0')
+                  CERT_FEE_BAPTISMAL='300', CERT_FEE_CONFIRMATION='200', CERT_FEE_MARRIAGE='1000')
 
 class LiveFeeApprovalTests(unittest.TestCase):
     """The live approval must match the fees actually charged (published in the database)."""
@@ -68,8 +67,8 @@ class LiveFeeApprovalTests(unittest.TestCase):
         with env(**LIVE_READY):
             with self.assertRaises(ValueError):
                 payment_config({**PUBLISHED_FEES, 'baptismal': 350})()
-    def test_live_refused_when_urgent_fee_not_approved(self):
-        with env(**{**LIVE_READY, 'CERT_FEE_URGENT': None}):
+    def test_live_refused_when_a_fee_is_not_approved(self):
+        with env(**{**LIVE_READY, 'CERT_FEE_MARRIAGE': None}):
             with self.assertRaises(ValueError): payment_config()()
 
 class LedgerTests(unittest.TestCase):

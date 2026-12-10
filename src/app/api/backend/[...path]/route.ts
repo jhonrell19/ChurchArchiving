@@ -92,7 +92,7 @@ if (
     return m === 'GET' && ['STAFF'].includes(role)
   }
 
-  // Staff-verified QR Ph: parish QR image (everyone signed in may view; Super Admin uploads),
+  // Staff-verified QR Ph: parish QR image (everyone signed in may view; Administrator uploads),
   // parishioner reports a reference, Staff confirm it against the PayMongo dashboard.
   if (path === 'api/payment-qr') {
     if (m === 'GET') return ['USER', 'STAFF', 'ADMIN'].includes(role)

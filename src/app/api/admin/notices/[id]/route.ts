@@ -11,7 +11,7 @@ const json=(d:object,status=200)=>NextResponse.json(d,{status,headers:{'Cache-Co
 async function valid(reqContext:Context){const {id}=await reqContext.params;const n=Number(id);return Number.isSafeInteger(n)&&n>0?n:null}
 export async function PUT(req:NextRequest,ctx:Context){
   const actor=await getCurrentUser()
-  if(!isSupervisor(actor))return json({message:'Super Admin required'},403)
+  if(!isSupervisor(actor))return json({message:'Administrator required'},403)
   if(!noticeMutationIsSameOrigin(req))return json({message:'Invalid request origin'},403)
   const id=await valid(ctx)
   const parsed=parseNotice(await req.json().catch(()=>null))
@@ -43,7 +43,7 @@ export async function PUT(req:NextRequest,ctx:Context){
 }
 export async function DELETE(req:NextRequest,ctx:Context){
   const actor=await getCurrentUser()
-  if(!isSupervisor(actor))return json({message:'Super Admin required'},403)
+  if(!isSupervisor(actor))return json({message:'Administrator required'},403)
   if(!noticeMutationIsSameOrigin(req))return json({message:'Invalid request origin'},403)
   const id=await valid(ctx)
   if(!id)return json({message:'Invalid announcement'},400)

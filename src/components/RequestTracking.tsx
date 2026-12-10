@@ -1,6 +1,8 @@
 'use client'
 
+import { useState } from 'react'
 import { isConfirmedCertificatePayment, isTestCertificatePayment } from '@/lib/certificatePayment'
+import OfficialReceiptDialog from '@/components/OfficialReceipt'
 
 /**
  * The request API is the sole source of truth. This component derives milestones
@@ -24,6 +26,9 @@ export type TrackingRequest = {
   generatedFile?: string | null
   matchedDocumentId?: number | null
   remarks?: string | null
+  requesterName?: string | null
+  sacramentType?: string | null
+  personName?: string | null
 }
 
 const formatPhp = (amount?: number | null) =>
@@ -63,10 +68,11 @@ export default function RequestTracking({
   selectedStep?: RequestWorkflowStep | null
   onStepSelect?: (step: RequestWorkflowStep) => void
 }) {
+  const [receiptOpen, setReceiptOpen] = useState(false)
   const status = request.status || 'Pending'
   const stopped = status === 'Rejected' || status === 'Cancelled'
   const approved = ['Approved', 'Ready', 'Released'].includes(status)
-  const prepared = ['Ready', 'Released'].includes(status) && !!request.generatedFile
+  const prepared = ['Ready', 'Released'].includes(status)
   const released = status === 'Released'
   const method = request.paymentMethod || ''
   const isSandbox = isTestCertificatePayment(method)
@@ -78,8 +84,8 @@ export default function RequestTracking({
   const steps = [
     { key: 'submitted' as const, name: 'Request submitted', done: true, detail: 'Open Account information & Requested information tables' },
     { key: 'verify' as const, name: 'Staff verification', done: approved, detail: 'Verify the matching record and approve or reject' },
-    { key: 'prepare' as const, name: 'Document prepared', done: prepared, detail: 'Generate, review and attach the final document' },
-    { key: 'release' as const, name: 'Office release', done: released, detail: 'Check payment and history, then release when eligible' },
+    { key: 'prepare' as const, name: 'Ready for pickup', done: prepared, detail: 'Print, sign and stamp the certificate, then mark it ready for pickup' },
+    { key: 'release' as const, name: 'Picked up', done: released, detail: 'Check payment and ID, then record who picked it up' },
   ]
   const nextIndex = steps.findIndex(step => !step.done)
   const paymentLabel = recordedTestPayment
@@ -104,15 +110,15 @@ export default function RequestTracking({
     : recordedTestPayment
       ? 'Only a simulated payment is recorded. No real funds were received, so the parish cannot release this certificate. Contact staff to reconcile the request and arrange a verified live payment or official receipt; do not retry payment until they confirm.'
     : released
-      ? 'Release has been recorded. Arrange collection of the official signed copy with the parish office; online release is not proof of physical pickup.'
+      ? 'You picked up the stamped certificate at the parish office. Thank you.'
       : status === 'Ready'
         ? paid
-          ? 'The document is prepared and payment is confirmed. Await staff release and parish pickup instructions.'
-          : 'The document is prepared, but payment has not been confirmed. Coordinate payment with the parish office.'
+          ? 'Your stamped certificate is ready. Pick it up at the parish office and bring a valid ID.'
+          : 'Your stamped certificate is ready. Pay at the parish office when you pick it up, and bring a valid ID.'
         : status === 'Approved'
           ? paid
-            ? 'Payment is confirmed. Parish staff must prepare and review the final document.'
-            : 'Your request was approved. Complete the applicable payment or coordinate with parish staff.'
+            ? 'Payment is confirmed. The parish is preparing your stamped certificate.'
+            : 'Your request was approved. The parish is preparing your stamped certificate. You may pay online now or at the office when you pick it up.'
           : 'Waiting for parish staff to verify your request and the correct sacramental record.'
 
   if (onStepSelect) {
@@ -211,6 +217,29 @@ export default function RequestTracking({
               <div><dt className="font-medium">{recordedTestPayment ? 'Recorded test transaction date' : 'Recorded payment date'}</dt><dd>{formatManilaTime(request.paidAt)}</dd></div>
             )}
           </dl>
+          {paid && (
+            <button type="button" onClick={() => setReceiptOpen(true)}
+              className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border-2 border-emerald-700 bg-white px-4 text-[15px] font-semibold text-emerald-900">
+              <i className="ti ti-receipt" aria-hidden="true" />View official receipt
+            </button>
+          )}
+          {receiptOpen && (() => {
+            const fee = Number(request.totalFee || 0)
+            const claimed = request.qrphClaim?.status === 'confirmed' ? Number(request.qrphClaim.amount) : fee
+            const type = (request.sacramentType || 'certificate').toLowerCase()
+            const label = type === 'baptismal' ? 'Baptismal' : type === 'confirmation' ? 'Confirmation' : type === 'marriage' ? 'Marriage' : 'Parish'
+            const paidOn = request.paidAt ? new Date(/(?:Z|[+-]\d{2}:\d{2})$/i.test(request.paidAt) ? request.paidAt : request.paidAt + 'Z') : null
+            return <OfficialReceiptDialog onClose={() => setReceiptOpen(false)} data={{
+              number: String(request.id).padStart(5, '0'),
+              date: paidOn ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' }).format(paidOn) : '',
+              receivedFrom: request.requesterName || '',
+              amount: claimed,
+              paymentFor: `${label} Certificate${request.personName ? ' – ' + request.personName : ''}`,
+              paymentForLine2: claimed !== fee
+                ? `Fee ${formatPhp(fee)} · QR Ph demo charge · IFI-REQ-${String(request.id).padStart(4, '0')}`
+                : `Request IFI-REQ-${String(request.id).padStart(4, '0')}${request.paymentReference ? ' · Ref ' + request.paymentReference : ''}`,
+            }} />
+          })()}
           {isSandbox && <p className="mt-2 text-sm font-semibold text-amber-900">
             {reconciledTest
               ? 'Earlier test payment was reconciled. No real funds received; actual collection is still required.'

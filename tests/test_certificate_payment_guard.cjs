@@ -30,7 +30,9 @@ const user=fs.readFileSync('src/app/dashboard/components/RequestsPage.tsx','utf8
 const tracker=fs.readFileSync('src/components/RequestTracking.tsx','utf8')
 const backend=fs.readFileSync('church_backend/server.py','utf8')
 assert.match(staff,/const canRelease =[\s\S]*?isConfirmedCertificatePayment\(item\.paymentStatus, item\.paymentMethod\)/)
-assert.match(staff,/const canRelease =[\s\S]*?Boolean\(item\.generatedFile\)/)
+// Pickup: the stamped paper is released at the office; no digital file is required.
+assert.doesNotMatch(staff,/const canRelease =[^;]*?Boolean\(item\.generatedFile\)/)
+assert.match(staff,/void updateStatus\(item, 'Ready'\)/)
 assert.match(staff,/activeStep\.step === 'release'/)
 assert.match(staff,/A simulated payment is recorded, but no real money was received/)
 assert.doesNotMatch(staff,/certificatePaymentLabel\(item\.paymentStatus, item\.paymentMethod\)/)

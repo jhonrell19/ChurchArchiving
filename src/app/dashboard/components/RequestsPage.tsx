@@ -6,7 +6,7 @@ import { certificatePaymentLabel, isConfirmedCertificatePayment, isTestCertifica
 
 import identityConfig from '../../../../config/certificate_identity.json'
 import { confirmReturnedPayment } from '@/lib/paymentReturn'
-import CertificatePreviewDialog from '@/components/CertificatePreviewDialog'
+import RecordPreviewDialog from '@/components/RecordPreviewDialog'
 import QrPayDialog from '@/components/QrPayDialog'
 import ApproximateDateInput, { isValidApproximateDate } from '@/components/ApproximateDateInput'
 import { digitsOnly, isValidPastCalendarDate, isValidPersonName, philippineToday, sanitizePersonName } from '@/lib/fieldInput'
@@ -169,7 +169,6 @@ const formatPeso = (amount: number | null | undefined) =>
 export default function RequestsPage() {
   const { toast, confirmAction } = useFeedback()
   const [paymentNotice,setPaymentNotice] = useState('')
-  const [previewId, setPreviewId] = useState<number | null>(null)
   const [qrPay, setQrPay] = useState<{ id: number; amount: number; fee: number } | null>(null)
   const [manualQrph, setManualQrph] = useState(false)
   useEffect(() => {
@@ -264,6 +263,8 @@ export default function RequestsPage() {
   type LookupOutcome = 'found' | 'multiple' | 'none' | 'error'
   const [lookup, setLookup] = useState<{ outcome: LookupOutcome | null; key: string }>({ outcome: null, key: '' })
   const [lookingUp, setLookingUp] = useState(false)
+  const [recordPreview, setRecordPreview] = useState<string | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const lookupKey = JSON.stringify([activeType, formData.personName.trim(), formData.fatherFullName.trim(),
     formData.motherFullName.trim(), ...specs.filter(f => f.kind !== 'choice').map(f => (identity[f.key] || '').trim())])
   const lookupFresh = lookup.outcome !== null && lookup.key === lookupKey
@@ -412,6 +413,9 @@ export default function RequestsPage() {
       }
       setLookup({ outcome: data.outcome as LookupOutcome, key })
       if (data.outcome === 'multiple') setAskMoreFor(activeType)
+      const image = data.outcome === 'found' && typeof data.preview === 'string' ? data.preview : null
+      setRecordPreview(image)
+      setPreviewOpen(Boolean(image))
     } catch {
       setLookup({ outcome: 'error', key })
       setIdentityMessage('The archive search is unavailable right now. Check your connection.')
@@ -552,6 +556,8 @@ if (
         isUrgent: false,
       })
 
+      setRecordPreview(null)
+      setPreviewOpen(false)
       await loadRequests()
       setView('history')
 
@@ -958,8 +964,8 @@ if (
             </div>
 
             <div className="mt-6 pt-4 border-t border-gold/10 flex flex-col gap-4">
-              <p className="font-body text-[12px] text-[#7890a6]">
-                Payment becomes available after the parish staff approves the request.
+              <p className="font-body text-[15px] text-[#7890a6]">
+                Find your record first. You will see a preview, then send a request to pick up the stamped original at the parish office.
               </p>
 
               {isSacrament && (
@@ -972,7 +978,8 @@ if (
                   <div aria-live="polite" className="max-w-xl text-[15px] leading-relaxed">
                     {lookupFresh && lookup.outcome === 'found' && (
                       <p className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-emerald-900">
-                        Good news! We found a possible matching record in our church archives. You may continue with your request. Church Staff will confirm it before anything is released.
+                        Good news! We found your record.{recordPreview ? ' ' : ' Send your request and the parish staff will prepare it.'}
+                        {recordPreview && <button type="button" onClick={() => setPreviewOpen(true)} className="ml-1 underline font-semibold">View it again</button>}
                       </p>
                     )}
                     {lookupFresh && lookup.outcome === 'multiple' && (
@@ -997,7 +1004,7 @@ if (
                   className="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-navy px-5 text-[15px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <i className="ti ti-send text-[16px]" aria-hidden="true" />
-                  {loading ? 'Submitting…' : 'Submit Request'}
+                  {loading ? 'Sending…' : 'Send Request for Pickup'}
                 </button>
                 {isSacrament && lookupFresh && lookup.outcome === 'none' && (
                   <button type="button" onClick={() => void handleSubmit(true)} disabled={loading}
@@ -1081,13 +1088,6 @@ if (
                 const canUsePayMongo = !useParishQr && req.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&
                   (canPayOnline || canResumeCheckout)
 
-                // Official copy = signed, dry-sealed paper at the parish office.
-                // Online: a watermarked preview once Staff mark it Ready.
-                const canPreview =
-                  Boolean(req.generatedFile) &&
-                  ['Ready', 'Released'].includes(req.status) &&
-                  confirmedPayment
-
                 return (
                   <div
                     key={req.id}
@@ -1149,13 +1149,13 @@ if (
                     <div className="mt-4 pt-3 border-t border-gold/10 flex items-center justify-between gap-3 flex-wrap">
                       <div>
                         {req.status === 'Pending' && (
-                          <p className="font-body text-[12px] text-[#7890a6]">
+                          <p className="font-body text-[15px] text-[#7890a6]">
                             Waiting for parish staff review.
                           </p>
                         )}
 
                         {req.status === 'Approved' && req.paymentStatus !== 'Paid' && (
-                          <p className="font-body text-[12px] text-amber-700">
+                          <p className="font-body text-[15px] text-amber-700">
                             {hasUnresolvedCheckout
                               ? canResumeCheckout
                                 ? paymentNeedsVerificationId === req.id
@@ -1173,13 +1173,13 @@ if (
                         )}
 
                         {req.status === 'Approved' && confirmedPayment && (
-                          <p className="font-body text-[12px] text-green-700">
-                            Payment confirmed. Waiting for the parish staff to prepare your document.
+                          <p className="font-body text-[15px] text-green-700">
+                            Payment confirmed. The parish is preparing your stamped certificate.
                           </p>
                         )}
 
                         {req.status === 'Ready' && req.paymentStatus !== 'Paid' && (
-                          <p className="font-body text-[12px] text-amber-700">
+                          <p className="font-body text-[15px] text-amber-700">
                             {hasUnresolvedCheckout
                               ? canResumeCheckout
                                 ? paymentNeedsVerificationId === req.id
@@ -1189,22 +1189,22 @@ if (
                                   : 'Your document is ready. Pay Online reopens the same PayMongo checkout when it is still active.'
                                 : 'Your document is prepared, but an earlier checkout is still unverified. Do not retry payment; contact parish staff.'
                               : canPayOnline
-                                ? 'Your document is prepared. Complete the payment before release.'
+                                ? 'Your stamped certificate is ready for pickup. Pay online now or at the parish office.'
                                 : canPayByQr
-                                  ? 'Your document is prepared. Pay online by QR Ph before release.'
-                                  : 'Your document is prepared. Pay the authorized parish cashier in person and obtain an official receipt before release. Online payment is unavailable.'}
+                                  ? 'Your stamped certificate is ready for pickup. Pay by QR Ph now, or pay at the parish office.'
+                                  : 'Your stamped certificate is ready for pickup. Pay at the parish office and bring a valid ID.'}
                           </p>
                         )}
 
                         {req.status === 'Ready' && confirmedPayment && (
-                          <p className="font-body text-[12px] text-blue-700">
-                            Paid and ready. Collect the signed, dry-sealed certificate at the parish office. Bring a valid ID.
+                          <p className="font-body text-[15px] text-blue-700">
+                            Paid and ready for pickup. Bring a valid ID to the parish office.
                           </p>
                         )}
 
                         {req.status === 'Released' && confirmedPayment && (
-                          <p className="font-body text-[12px] text-green-700">
-                            Your official certificate was released at the parish office.
+                          <p className="font-body text-[15px] text-green-700">
+                            You picked up your stamped certificate at the parish office.
                           </p>
                         )}
 
@@ -1221,10 +1221,10 @@ if (
                         )}
 
                         {req.status === 'Cancelled' && (
-                          <p className="font-body text-[12px] text-slate-600">You cancelled this unpaid request.</p>
+                          <p className="font-body text-[15px] text-slate-600">You cancelled this unpaid request.</p>
                         )}
                         {req.status === 'Rejected' && (
-                          <p className="font-body text-[12px] text-red-600">
+                          <p className="font-body text-[15px] text-red-600">
                             This request was rejected. Check the admin remarks for details.
                           </p>
                         )}
@@ -1278,17 +1278,6 @@ if (
                             </span>
                           </button>
                         )}
-
-                        {canPreview && (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewId(req.id)}
-                            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-navy px-4 py-2 text-[15px] font-medium text-white"
-                          >
-                            <i className="ti ti-eye text-[16px]" aria-hidden="true" />
-                            View preview
-                          </button>
-                        )}
                       </div>
                     </div>
 
@@ -1302,14 +1291,6 @@ if (
                           : req.qrphClaim.status === 'rejected'
                             ? <>The parish office could not find your payment with reference <span className="font-mono font-semibold">{req.qrphClaim.referenceNumber}</span>{req.qrphClaim.reviewNote ? ': ' + req.qrphClaim.reviewNote : '.'} Check the reference number and send it again, or visit the parish office.</>
                             : <>Your QR Ph payment record was reversed by the parish office{req.qrphClaim.reviewNote ? ': ' + req.qrphClaim.reviewNote : '.'} Please contact the parish office.</>}
-                      </div>
-                    )}
-
-                    {req.status === 'Ready' && !req.generatedFile && (
-                      <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3">
-                        <p className="font-body text-[12px] text-red-600">
-                          This request is marked Ready, but no document file is attached. Please contact the parish staff.
-                        </p>
                       </div>
                     )}
                   </div>
@@ -1327,8 +1308,10 @@ if (
             await loadRequests()
           }} />
       )}
-      {previewId !== null && (
-        <CertificatePreviewDialog requestId={previewId} onClose={() => setPreviewId(null)} />
+      {previewOpen && recordPreview && lookupFresh && (
+        <RecordPreviewDialog image={recordPreview} documentLabel={activeType + ' certificate'}
+          note={formData.notes} onNoteChange={value => handleChange('notes', value)}
+          sending={loading} error={identityMessage} onClose={() => setPreviewOpen(false)} onSend={() => void handleSubmit()} />
       )}
     </div>
   )

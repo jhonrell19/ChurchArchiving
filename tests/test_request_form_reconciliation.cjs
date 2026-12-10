@@ -72,7 +72,8 @@ assert.match(userPage, /if \(isSacrament && !lookupFresh\) \{/)
 assert.match(userPage, /Ask the parish staff to search for me/)
 assert.match(userPage, /specs\.filter\(field => !field\.onlyWhenUnclear \|\| askMoreFor === activeType\)/)
 assert.doesNotMatch(userPage, /onlyWhenUnclear \|\| \(lookupFresh/, 'typing must not hide the extra fields')
-for (const text of ['Good news! We found a possible matching record in our church archives.',
+assert.match(userPage, /RecordPreviewDialog/)
+for (const text of ['Good news! We found your record.',
   'We found possible matching records, but additional verification is needed.',
   'We could not find a matching record using the information provided. Please check the details or request assistance from Church Staff.'])
   assert.ok(userPage.includes(text), 'evaluator wording: ' + text)

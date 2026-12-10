@@ -62,6 +62,9 @@ function isAllowed(role: Role, method: string, path: string) {
     return false
   }
 
+  // Pickup queue: stamped certificates waiting at the parish office, oldest first.
+  if (path === 'api/requests/pickup-queue') return m === 'GET' && ['STAFF', 'ADMIN'].includes(role)
+
   if (path === 'api/requests') {
     if (m === 'POST') return role === 'USER'
     if (m === 'GET') return ['USER', 'STAFF'].includes(role)

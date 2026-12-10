@@ -39,6 +39,7 @@ type CertificateRequest = {
   recordDateHint: string | null
   recordDetails: string | null
   isUrgent: boolean
+  pickupQueueNumber?: number | null
   baseFee: number
   urgentFee: number
   totalFee: number
@@ -1199,6 +1200,13 @@ if (
                                   : 'Your stamped certificate is ready for pickup. Pay at the parish office and bring a valid ID.'}
                           </p>
                         )}
+
+                        {req.status === 'Ready' && req.pickupQueueNumber ? (
+                          <div className="mx-5 mb-3 flex items-center gap-3 rounded-lg border-2 border-emerald-700/40 bg-emerald-50 p-3">
+                            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-emerald-800 text-xl font-bold text-white">{req.pickupQueueNumber}</span>
+                            <p className="text-[16px] text-emerald-950"><b>Pickup queue no. {req.pickupQueueNumber}</b><br />Show this number and a valid ID at the parish office.</p>
+                          </div>
+                        ) : null}
 
                         {req.status === 'Ready' && confirmedPayment && (
                           <p className="font-body text-[15px] text-blue-700">

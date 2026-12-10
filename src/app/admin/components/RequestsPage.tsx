@@ -15,6 +15,7 @@ import ReleaseRecordSummary, {
 
 import { useEffect, useRef, useState } from 'react'
 import { CERT_ICONS } from '../data/ui'
+import PickupQueue from './PickupQueue'
 
 type ReqStatus = 'All' | 'Pending' | 'Approved' | 'Rejected' | 'Ready' | 'Released'
 
@@ -167,6 +168,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
   const [pages, setPages] = useState(1)
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [loadError, setLoadError] = useState(false)
+  const [queueKey, setQueueKey] = useState(0)
   const serial = useRef(0)
   const loadRequests = async () => {
     const revision = ++serial.current
@@ -188,6 +190,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
       setPages(data.pages)
       setCounts(data.counts)
       setRequests(Array.isArray(data.requests) ? data.requests : [])
+      setQueueKey(k => k + 1)
     } catch (err) {
       if (revision !== serial.current) return
       setLoadError(true)
@@ -468,6 +471,11 @@ export default function RequestsPage({ readOnly = false }: Props) {
         <p className="font-body text-slate-500 text-[14px] mt-1">{readOnly ? "Review certificate requests and verify requester information." : description}</p>
       </div>
 
+      <PickupQueue refreshKey={queueKey} onOpen={id => {
+        setPage(1); setQuery(''); setFilter('Ready' as ReqStatus)
+        setExpandedRequestId(id); setActiveStep({ requestId: id, step: 'release' })
+        window.setTimeout(() => document.getElementById('request-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 600)
+      }} />
       {!readOnly && (
         <WalkInRequestForm onCreated={id => { void loadRequests(); setExpandedRequestId(id) }} />
       )}
@@ -546,7 +554,8 @@ export default function RequestsPage({ readOnly = false }: Props) {
             return (
               <div
                 key={item.id}
-                className={`bg-white rounded-xl overflow-hidden border shadow-sm ${
+                id={'request-' + item.id}
+                className={`bg-white rounded-xl overflow-hidden border shadow-sm scroll-mt-24 ${
                   'border-slate-200'
                 }`}
               >

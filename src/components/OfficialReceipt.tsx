@@ -48,7 +48,7 @@ export function ReceiptSheet({ data }: { data: ReceiptData }) {
       <div className="relative w-full" style={{ aspectRatio: '1600 / 916', containerType: 'inline-size' }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- static print template */}
         <img src="/receipt/ecclesiastical-receipt.jpg" alt="" className="absolute inset-0 h-full w-full" draggable={false} />
-        <span className={field} style={{ left: '31%', top: '15%', width: '48%', fontSize: '2.6cqw' }}>Our Lady of Assumption, Maragondon, Cavite</span>
+        <span className={field} style={{ left: '31%', top: '15%', width: '48%', fontSize: '2.3cqw' }}>Our Lady of Assumption, Maragondon</span>
         <span className={field} style={{ left: '7.5%', top: '30.5%', width: '17%', fontSize: '2.2cqw' }}>{data.date}</span>
         <span className={field} style={{ left: '53%', top: '37.5%', width: '39%', fontSize: '2.8cqw', fontWeight: 600 }}>{data.receivedFrom}</span>
         <span className={field} style={{ left: '52.5%', top: '49%', width: '40%', fontSize: '2.3cqw' }}>{split > 0 ? words.slice(0, split) : words}</span>

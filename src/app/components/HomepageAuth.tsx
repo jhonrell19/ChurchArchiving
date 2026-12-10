@@ -198,6 +198,6 @@ export default function HomepageAuth() {
       {consent ? <GoogleAuthButton intent="register" privacyConsent={consent} policyVersion={policyVersion}/> : <p className="portal-form-help">Please accept the Privacy Notice to register with Google.</p>}
       {verificationEmail && <button type="button" disabled={busy} className="portal-secondary-btn" onClick={() => void resendEmail()}>Resend verification email</button>}
     </form>}
-    <p className="portal-auth-footnote">Church Staff and Super Admin use their assigned parish credentials. Membership approval may be required for new parishioners.</p>
+    <p className="portal-auth-footnote">Church Staff and Administrator use their assigned parish credentials. Membership approval may be required for new parishioners.</p>
   </section>
 }

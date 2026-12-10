@@ -51,7 +51,7 @@ export default function CashReceiptPanel({
     <p role="status" className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
       {cashEnabled === null
         ? 'Checking parish-office cash recording availability…'
-        : 'Office cash recording is not enabled or the service is unavailable. Ask the Super Admin to verify the migration and cash-receipt setting; never mark this request Paid manually.'}
+        : 'Office cash recording is not enabled or the service is unavailable. Ask the Administrator to verify the migration and cash-receipt setting; never mark this request Paid manually.'}
     </p>
   )
 

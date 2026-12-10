@@ -147,7 +147,7 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
 
   /** Sends one recording to the cloud transcriber with the progress bar.
    * manual: fills the review form. auto: also saves the result (private draft,
-   * or published when the Super Admin chose that when adding the Homily). */
+   * or published when the Administrator chose that when adding the Homily). */
   const runTranscription = async (massId: number, recording: File,
     mode: 'manual' | 'auto-draft' | 'auto-publish') => {
     if (cloudBusy !== null) return

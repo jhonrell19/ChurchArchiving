@@ -56,7 +56,7 @@ export function accessRule(pathname: string): AccessRule | null {
   if (PUBLIC_API_ROUTES.has(pathname) || under(pathname, '/api/notice-media'))
     return null
 
-  // Staff can dispatch certificate/payment notices, but only Super Admin can
+  // Staff can dispatch certificate/payment notices, but only Administrator can
   // edit public announcements or manage staff accounts.
   if (pathname === '/api/admin/notifications/dispatch')
     return { kind: 'api', roles: STAFF_ROLES }

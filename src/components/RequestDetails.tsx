@@ -48,7 +48,6 @@ export default function RequestDetails({request: r, documentType, office=false}:
       ['Purpose', r.purpose],
       ['Approximate record date / year', r.recordDateHint],
       ['Identifying details', r.recordDetails],
-      ['Priority', r.isUrgent ? 'Urgent' : 'Regular'],
     ]}/>
     {office && Boolean(r.identity?.proofType) && <a href={'/api/backend/api/requests/'+r.id+'/identity-proof'}>Review identification document</a>}
     {!office && <section className="request-history"><h3>Status and history</h3><RequestTracking request={r}/></section>}

@@ -1,5 +1,5 @@
 /**
- * Rotate ONLY the existing Super Admin (ADMIN) credential in one transaction.
+ * Rotate ONLY the existing Administrator (ADMIN) credential in one transaction.
  * All secrets are supplied through temporary process environment variables.
  * Never creates staff accounts and never reveals passwords or hashes.
  */
@@ -48,7 +48,7 @@ async function main() {
     await tx.session.deleteMany({ where: { userId: main.id } })
     await tx.passwordResetToken.deleteMany({ where: { userId: main.id } })
   })
-  console.log('PASS: the Super Admin password was rotated; its sessions and reset tokens were revoked.')
+  console.log('PASS: the Administrator password was rotated; its sessions and reset tokens were revoked.')
   console.log('NEXT: verify the login privately. Admin MFA is still required before public rollout.')
 }
 

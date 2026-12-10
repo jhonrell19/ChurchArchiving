@@ -41,7 +41,7 @@ export default function SettingsPage({ manageWebsite, managePolicy, accountEmail
               ['Parish', 'Iglesia Filipina Independiente'],
               ['Location', 'Maragondon, Cavite'],
               ['Signed-in account', accountEmail],
-              ['Role', 'Super Administrator'],
+              ['Role', 'Administrator'],
             ].map(([label, value]) => (
               <tr key={label} className="border-b border-slate-100">
                 <th scope="row" className="py-3 pr-4 font-medium">{label}</th>

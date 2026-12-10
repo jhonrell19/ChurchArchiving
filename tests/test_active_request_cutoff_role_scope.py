@@ -108,7 +108,7 @@ class ActiveRequestCutoffRoleScopeTests(unittest.TestCase):
             self.assertEqual(self.ids("STAFF", page=1, q="Halimbawa"), [24, 23, 22])
             self.assertEqual(self.ids("STAFF", page=1, q="Sampaguita"), [])   # old-only name
             self.assertEqual(self.get("STAFF", summary="counts").json,
-                             {"pending": 2, "urgent": 0})
+                             {"pending": 2})
 
             # Each parishioner: only their own, eligible (not hidden), new requests.
             self.assertEqual(self.ids("USER", PARISHIONER_A), [22])
@@ -138,7 +138,7 @@ class ActiveRequestCutoffRoleScopeTests(unittest.TestCase):
                 self.assertEqual(self.ids("STAFF", page=1, status="Released"), [24, 1])
                 self.assertEqual(len(self.ids("STAFF", page=1, q="Sampaguita")), 20)
                 self.assertEqual(self.get("STAFF", summary="counts").json,
-                                 {"pending": 22, "urgent": 0})
+                                 {"pending": 22})
 
                 a_first = self.get("USER", PARISHIONER_A, page=1).json
                 self.assertEqual((len(a_first["requests"]), a_first["pages"]), (20, 2))

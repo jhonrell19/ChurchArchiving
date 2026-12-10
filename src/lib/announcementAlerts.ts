@@ -64,7 +64,7 @@ export async function sendQueuedAnnouncementAlerts(limit = AUTO_SEND_LIMIT) {
 export const announcementAutoSendEnabled = () =>
   notificationFeatureEnabled() && process.env.PARISH_STATUS_AUTO_SEND === 'enabled'
 
-/** After an announcement is saved: queue and send without a Super Admin click.
+/** After an announcement is saved: queue and send without a Administrator click.
  * Runs in the background; a failure leaves the alerts queued for the manual button. */
 export function autoAnnounce(id: number, actorEmail: string | null) {
   if (!announcementAutoSendEnabled()) return

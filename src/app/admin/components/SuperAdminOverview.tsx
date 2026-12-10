@@ -64,7 +64,7 @@ export default function SuperAdminOverview({
   return <section className="space-y-6">
     <div className="role-banner">
       <p className="portal-eyebrow">Parish operations</p>
-      <h2>Super Admin overview</h2>
+      <h2>Administrator overview</h2>
       <p>Review parish activity, manage people and policies, and oversee Homily media. Church Staff handles document processing.</p>
     </div>
     {error && <div className="role-card flex flex-wrap justify-between gap-3 items-center" role="status">

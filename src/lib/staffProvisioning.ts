@@ -1,4 +1,4 @@
-// Staff accounts can be approved in person by the Super Admin. Keep inbox
+// Staff accounts can be approved in person by the Administrator. Keep inbox
 // control separate so email recovery never treats an assigned login as verified.
 export const STAFF_PROVISIONED = 'staff_provisioned'
 

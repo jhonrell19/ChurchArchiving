@@ -175,7 +175,7 @@ export default function AnnouncementsPage(){
 
   return <div className="mx-auto w-full max-w-5xl space-y-6 text-slate-900">
     <section className="role-banner text-center [&>p:last-child]:mx-auto">
-      <p className="portal-eyebrow">Super Admin · Parish communications</p>
+      <p className="portal-eyebrow">Administrator · Parish communications</p>
       <h2>Announcements and notices</h2>
       <p>Schedule events, add up to four pictures and one MP4 clip, and choose whether to notify consenting parishioners. Expired announcements disappear from public pages automatically.</p>
     </section>

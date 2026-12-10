@@ -3,6 +3,7 @@ import 'server-only'
 import { createHash } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { appBaseUrl, isTransactionalEmailConfigured, sendTransactionalEmail } from '@/lib/email'
+import { isActiveMember } from '@/lib/membership'
 
 /** Snapshot ONLY from a successful authenticated Flask mutation or verified webhook. */
 export type NotificationSnapshot = {
@@ -74,7 +75,7 @@ export async function queueRequestNotification(action: NotificationAction, req: 
     select: { id: true, role: true, emailVerified: true, membershipStatus: true },
   })
   if (!user || user.role !== 'USER' || !user.emailVerified ||
-      user.membershipStatus !== 'approved')
+      !isActiveMember(user.membershipStatus))
     return { queued: false, reason: 'inactive_member' }
   try {
     const created = await prisma.notificationEvent.create({
@@ -121,7 +122,7 @@ async function dispatchChannel(id: number, office: Office, channel: Channel) {
       },
     })
     if (!record || record.office !== office || record.user.role !== 'USER' ||
-        record.user.membershipStatus !== 'approved' || !record.user.emailVerified) {
+        !isActiveMember(record.user.membershipStatus) || !record.user.emailVerified) {
       await prisma.notificationEvent.update({ where: { id },
         data: channel === 'email' ? { emailState: 'skipped' } : { smsState: 'skipped' } })
       return false

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { flushPendingNotifications, notificationFeatureEnabled } from '@/lib/statusNotifications'
+import { activeMemberFilter } from '@/lib/membership'
 
 /** Queue one alert per opted-in parishioner for a currently published announcement.
  * Idempotent: each (announcement, parishioner) pair has a fixed event key. */
@@ -21,7 +22,7 @@ export async function queueAnnouncementAlerts(id: number, actorEmail: string | n
       where: {
         userId: { gt: last },
         OR: [{ announcementEmail: true }, { announcementSms: true }],
-        user: { is: { role: 'USER', membershipStatus: 'approved', emailVerified: true, accountEnabled: true } },
+        user: { is: { role: 'USER', membershipStatus: activeMemberFilter(), emailVerified: true, accountEnabled: true } },
       },
       orderBy: { userId: 'asc' }, take: 250, select: { userId: true },
     })

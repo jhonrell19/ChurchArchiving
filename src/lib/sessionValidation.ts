@@ -3,6 +3,7 @@ import 'server-only'
 
 import { createHash } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
+import { isActiveMember } from '@/lib/membership'
 
 /**
  * Database-backed authorization, NOT a decoded user cookie.
@@ -48,7 +49,7 @@ export async function validateSessionToken(token: string | undefined | null) {
   }
 
   if (!session.user.accountEnabled || (!session.user.emailVerified && !supervisorProvisioned(session.user))) return null
-  if (session.user.role === 'USER' && session.user.membershipStatus !== 'approved')
+  if (session.user.role === 'USER' && !isActiveMember(session.user.membershipStatus))
     return null
 
   return session.user

@@ -68,6 +68,7 @@ new Function('require', 'exports', code)(name => {
     sendTransactionalEmail: async () => { sentEmail++; return { sent: true } },
   }
   if (name === 'node:crypto') return crypto
+  if (name === '@/lib/membership') return { isActiveMember: s => s === 'approved' }
   return require(name)
 }, handlers)
 

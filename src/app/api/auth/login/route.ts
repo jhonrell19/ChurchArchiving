@@ -1,3 +1,4 @@
+import { isActiveMember } from '@/lib/membership'
 import { supervisorProvisioned } from '@/lib/staffProvisioning'
 import { evidenceEnabled, pendingEvidenceResponse } from '@/lib/membershipEvidence'
 import bcrypt from 'bcryptjs'
@@ -81,7 +82,7 @@ export async function POST(req: Request) {
       }, { status: 403 })
     }
 
-    if (user.role === 'USER' && user.membershipStatus !== 'approved') {
+    if (user.role === 'USER' && !isActiveMember(user.membershipStatus)) {
       if (evidenceEnabled() && user.emailVerified && user.membershipStatus === 'pending') return pendingEvidenceResponse(user.id)
       return NextResponse.json(
         { message: user.membershipStatus === 'rejected'

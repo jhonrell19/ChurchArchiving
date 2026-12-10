@@ -234,10 +234,10 @@ export default function RequestTracking({
               date: paidOn ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' }).format(paidOn) : '',
               receivedFrom: request.requesterName || '',
               amount: claimed,
-              paymentFor: `${label} Certificate${request.personName ? ' – ' + request.personName : ''}`,
+              paymentFor: `${label} Certificate`,
               paymentForLine2: claimed !== fee
-                ? `Fee ${formatPhp(fee)} · QR Ph demo charge · IFI-REQ-${String(request.id).padStart(4, '0')}`
-                : `Request IFI-REQ-${String(request.id).padStart(4, '0')}${request.paymentReference ? ' · Ref ' + request.paymentReference : ''}`,
+                ? `Fee ${formatPhp(fee)} · demo charge · IFI-REQ-${String(request.id).padStart(4, '0')}`
+                : `${request.personName ? request.personName + ' · ' : ''}IFI-REQ-${String(request.id).padStart(4, '0')}`,
             }} />
           })()}
           {isSandbox && <p className="mt-2 text-sm font-semibold text-amber-900">

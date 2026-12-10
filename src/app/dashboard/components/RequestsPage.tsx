@@ -378,6 +378,10 @@ export default function RequestsPage() {
 
   const findMyRecord = async () => {
     if (lookingUp) return
+    // Ask for everything up front so the preview window only needs "Send".
+    const missingField = specs.find(field => field.required && !identity[field.key]?.trim())
+    if (missingField) { setIdentityMessage('Enter ' + missingField.label + '.'); return }
+    if (!formData.purpose.trim()) { setIdentityMessage('Choose the purpose of the certificate.'); return }
     const date = sacramentDateKey ? (identity[sacramentDateKey] || '').trim() : ''
     const names = activeType === 'Marriage'
       ? [formData.personName, identity.bride || '']

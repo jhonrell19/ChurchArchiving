@@ -10,7 +10,10 @@ PROXY = (ROOT / "src/app/api/backend/[...path]/route.ts").read_text(encoding="ut
 
 class PickupQueueTests(unittest.TestCase):
     def test_endpoint_is_staff_and_admin_only(self):
-        self.assertRegex(SERVER, r'@app.route\("/api/requests/pickup-queue", methods=\["GET"\]\)\s*@require_roles\("STAFF", "ADMIN"\)')
+        body = SERVER[SERVER.index('@app.route("/api/requests/pickup-queue"'):SERVER.index("rows = pickup_queue_rows()", SERVER.index('@app.route("/api/requests/pickup-queue"'))]
+        self.assertIn('denied = require_roles("STAFF", "ADMIN")', body)
+        # require_roles is a plain check, never a decorator (a decorator runs at import and stops the server).
+        self.assertIsNone(re.search(r"^@require_roles", SERVER, re.M))
         self.assertIn("path === 'api/requests/pickup-queue') return m === 'GET' && ['STAFF', 'ADMIN'].includes(role)", PROXY)
 
     def test_order_is_oldest_ready_first_and_only_ready(self):

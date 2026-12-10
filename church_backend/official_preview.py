@@ -100,20 +100,20 @@ def _sponsors(data):
 def certificate_values(document):
     """Values printed on a Baptismal or Confirmation certificate."""
     data = _data(document)
-    kind = (document.sacrament_type or "").lower()
+    kind = (getattr(document, "sacrament_type", "") or "").lower()
     sacrament_date = data.get("date_of_baptism" if kind == "baptismal" else "date_of_confirmation")
     return {
-        "name": data.get("child_name") or data.get("person_name") or document.person_name,
-        "date_of_sacrament": pretty_date(sacrament_date or document.date_of_record),
+        "name": data.get("child_name") or data.get("person_name") or getattr(document, "person_name", None),
+        "date_of_sacrament": pretty_date(sacrament_date or getattr(document, "date_of_record", None)),
         "date_of_birth": pretty_date(data.get("date_of_birth")),
         "place_of_birth": data.get("place_of_birth"),
         "father_name": data.get("father_name"),
         "mother_name": data.get("mother_name"),
         "residence": data.get("residence") or data.get("address"),
         "sponsors": _sponsors(data),
-        "priest": data.get("priest") or document.priest,
-        "book": document.book_number,
-        "page": document.page_number,
+        "priest": data.get("priest") or getattr(document, "priest", None),
+        "book": getattr(document, "book_number", None),
+        "page": getattr(document, "page_number", None),
     }
 
 
@@ -216,6 +216,55 @@ def preview_png(document):
 
 
 def certificate_pdf(document, output):
-    """Printable PDF (Letter) of the clean certificate for Staff."""
-    pages = render_certificate(document)
-    pages[0].save(output, format="PDF", resolution=150, save_all=True, append_images=pages[1:])
+    """Printable Letter PDF for Staff, with real (selectable) text."""
+    kind = (getattr(document, "sacrament_type", "") or "").lower()
+    if kind not in LAYOUTS:
+        pages = render_certificate(document)
+        pages[0].save(output, format="PDF", resolution=150, save_all=True, append_images=pages[1:])
+        return
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen import canvas
+
+    for name, file in (("ParishSerif", "DejaVuSerif.ttf"), ("ParishSerif-Bold", "DejaVuSerif-Bold.ttf")):
+        if name not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(TTFont(name, os.path.join(FONT_DIR, file)))
+    layout = LAYOUTS[kind]
+    k = 72 / 150  # template pixels (150 dpi) -> PDF points
+    page_w, page_h = 1275 * k, 1650 * k
+    c = canvas.Canvas(output, pagesize=(page_w, page_h))
+    c.drawImage(os.path.join(TEMPLATE_DIR, layout["background"]), 0, 0, width=page_w, height=page_h)
+    c.setFillColorRGB(20 / 255, 20 / 255, 60 / 255)
+
+    def put(text, left, baseline, right, size=26, bold=False, center=False):
+        text = " ".join(str(text or "").split())
+        if not text:
+            return
+        font = "ParishSerif-Bold" if bold else "ParishSerif"
+        width = (right - left) * k
+        pt = size * k
+        while pt > 6 and c.stringWidth(text, font, pt) > width:
+            pt -= 0.25
+        c.setFont(font, pt)
+        y = page_h - (baseline - 4) * k
+        if center:
+            c.drawCentredString((left + right) / 2 * k, y, text)
+        else:
+            c.drawString(left * k + 3, y, text)
+
+    values = certificate_values(document)
+    left, right = layout["line_x"]
+    put(values["name"], *layout["name"], size=28, bold=True, center=True)
+    for key, y in layout["lines"]:
+        put(values[key], left, y, right)
+    sponsors, rows = values["sponsors"], layout["sponsors"]
+    if len(sponsors) > len(rows):
+        sponsors = sponsors[:len(rows) - 1] + [", ".join(sponsors[len(rows) - 1:])]
+    for name, y in zip(sponsors, rows):
+        put(name, left, y, right)
+    put(values["priest"], *layout["priest"])
+    if "book" in layout:
+        put(values["book"], *layout["book"])
+        put(values["page"], *layout["page"])
+    c.showPage()
+    c.save()

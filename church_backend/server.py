@@ -3122,7 +3122,7 @@ def api_get_requests():
                     history_hidden=False,
 
                 )
-                .filter(CertificateRequest.sacrament_type.in_(MAIN_ADMIN_TYPES))
+                .filter(CertificateRequest.sacrament_type.in_(("baptismal", "confirmation", "marriage")))
 
             )
 

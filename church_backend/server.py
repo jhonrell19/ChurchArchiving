@@ -3073,8 +3073,10 @@ def pickup_queue_positions():
 
 
 @app.route("/api/requests/pickup-queue", methods=["GET"])
-@require_roles("STAFF", "ADMIN")
 def pickup_queue():
+    denied = require_roles("STAFF", "ADMIN")
+    if denied:
+        return denied
     rows = pickup_queue_rows()
     ids = [row.id for row in rows]
     records = {r.id: r for r in CertificateRequest.query.filter(CertificateRequest.id.in_(ids)).all()} if ids else {}

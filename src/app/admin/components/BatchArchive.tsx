@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react'
 import TemplateDataFields, {type TemplateRecordData} from './TemplateDataFields'
 
 type Limits = {files:number; bytes:number; daily:number; extensions:string[]}
-type Row = {file:File; name:string; fields:TemplateRecordData; reviewed:boolean; progress:number; message:string; saved:boolean; ocr:'waiting'|'reading'|'done'|'failed'; url:string}
+type Row = {file:File; type:string; detected:boolean; name:string; fields:TemplateRecordData; reviewed:boolean; progress:number; message:string; saved:boolean; ocr:'waiting'|'reading'|'done'|'failed'; url:string}
+const TYPES=['baptismal','confirmation','marriage']
+const LABEL:Record<string,string>={baptismal:'Baptismal',confirmation:'Confirmation',marriage:'Marriage'}
 export default function BatchArchive({category,onSaved}:{category:string;onSaved:()=>void}) {
   const [limits,setLimits]=useState<Limits|null>(null)
   const [rows,setRows]=useState<Row[]>([])
@@ -55,7 +57,11 @@ export default function BatchArchive({category,onSaved}:{category:string;onSaved
         if (batchRef.current!==batchId) return
         if (!response.ok) { patchFile(file,()=>({ocr:'failed',message:(data.error||'OCR could not read this scan')+'. Enter the details by hand.'})); continue }
         const archive=(data.archiveFields||{}) as Record<string,string>
-        patchFile(file,row=>({ocr:'done',reviewed:false,message:'Filled by OCR. Check against the scan.',
+        // The server reads the certificate type from the scan itself.
+        const type=TYPES.includes(data.sacramentType)?data.sacramentType as string:category
+        const moved=type!==category
+        patchFile(file,row=>({ocr:'done',reviewed:false,type,detected:moved,
+          message:(moved?'Detected as '+LABEL[type]+' (not '+LABEL[category]+'). ':'')+'Filled by OCR. Check against the scan.',
           name:row.name||archive.person_name||'', fields:{...(data.recordData||{}),...Object.fromEntries(Object.entries(row.fields).filter(([,v])=>!!v))} as TemplateRecordData}))
       } catch {
         if (batchRef.current!==batchId) return
@@ -75,7 +81,7 @@ export default function BatchArchive({category,onSaved}:{category:string;onSaved
           patch(index,{message:'Check file type, size, name and review confirmation.'});continue
         }
         const body=new FormData()
-        for(const [key,value] of Object.entries({batch_id:batch,person_name:row.name.trim(),sacrament_type:category,record_data:JSON.stringify(row.fields),review_confirmed:'true',document_type:'Scanned Certificate'})) body.set(key,value)
+        for(const [key,value] of Object.entries({batch_id:batch,person_name:row.name.trim(),sacrament_type:row.type,record_data:JSON.stringify(row.fields),review_confirmed:'true',document_type:'Scanned Certificate'})) body.set(key,value)
         body.set('file',row.file)
         try {await upload(body,index);saved++;patch(index,{progress:100,message:'Saved',saved:true})}
         catch(error){patch(index,{message:error instanceof Error?error.message:'Upload failed'})}
@@ -85,18 +91,22 @@ export default function BatchArchive({category,onSaved}:{category:string;onSaved
     } finally {setBusy(false)}
   }
   return <details className="role-card my-3"><summary>Upload a batch of scans</summary>
+    <p>Each scan's certificate type is detected from its text. Check the type on every row before saving.</p>
     {limits && <p>Up to {limits.files} files per batch, {limits.bytes/1048576} MB each. Daily batch allowance: {limits.daily} files. Each scan is read automatically; check every field against its scan before saving.</p>}
     <fieldset disabled={busy || !limits}><label>Select scans<input multiple type="file" accept={limits?.extensions.join(',')} onChange={e=>{
       const files=Array.from(e.target.files||[])
       if(!limits || !files.length) return
       if(files.length>limits.files){setNotice('Choose at most '+limits.files+' files.');return}
       const id=crypto.randomUUID();batchRef.current=id
-      setBatch(id);setNotice('');setRows(files.map(file=>({file,name:'',fields:{},reviewed:false,progress:0,message:'Waiting for OCR',saved:false,ocr:'waiting' as const,url:URL.createObjectURL(file)})))
+      setBatch(id);setNotice('');setRows(files.map(file=>({file,type:category,detected:false,name:'',fields:{},reviewed:false,progress:0,message:'Waiting for OCR',saved:false,ocr:'waiting' as const,url:URL.createObjectURL(file)})))
       void readScans(files,id)
     }}/></label>
     {rows.map((row,i)=><details className="role-card my-2" key={batch+'-'+i}><summary>{row.file.name} · {row.message || 'Awaiting review'} <progress max={100} value={row.progress}/></summary>
       <fieldset disabled={row.saved}><label>Name on record<input value={row.name} onChange={e=>patch(i,{name:e.target.value,reviewed:false})}/></label>
-      {['baptismal','confirmation','marriage'].includes(category) && <TemplateDataFields sacramentType={category} value={row.fields} onChange={fields=>patch(i,{fields,reviewed:false})}/>}
+      <label>Certificate type<select value={row.type} onChange={e=>patch(i,{type:e.target.value,fields:{},detected:false,reviewed:false})}>
+        {TYPES.map(t=><option key={t} value={t}>{LABEL[t]}</option>)}</select></label>
+      {row.detected && <p role="alert">This scan reads as a {LABEL[row.type]} certificate, so it will be saved there.</p>}
+      {TYPES.includes(row.type) && <TemplateDataFields key={row.type} sacramentType={row.type} value={row.fields} onChange={fields=>patch(i,{fields,reviewed:false})}/>}
       <a href={row.url} target="_blank" rel="noreferrer">Open the scan</a>
       <label><input type="checkbox" checked={row.reviewed} disabled={row.ocr==='reading'||row.ocr==='waiting'} onChange={e=>patch(i,{reviewed:e.target.checked})}/> I reviewed this scan and its fields.</label>
       <button type="button" onClick={()=>setRows(all=>all.filter((_,idx)=>idx!==i))}>Remove file</button></fieldset>

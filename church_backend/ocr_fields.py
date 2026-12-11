@@ -101,6 +101,39 @@ def _split_names(value: str) -> dict[str, str]:
     return {"first_name": " ".join(parts[:-1]), "last_name": parts[-1]}
 
 
+_TITLE = re.compile(r"certificate\s+of\s+(bapti[sz]m|confirmation|marriage|matrimony)"
+                    r"|\b(baptismal|confirmation|marriage)\s+certificate", re.I)
+_TYPE_WORDS = {
+    # A confirmation form also has a "date of baptism" line, so baptism words
+    # alone are weak evidence; confirmation and marriage words are checked first.
+    "confirmation": re.compile(r"\b(confirmation|confirmed|kumpil|kompil|confirmaci[oó]n|krisma)\b", re.I),
+    "marriage": re.compile(r"\b(marriage|married|matrimony|matrimonio|kasal|husband|wife|groom|bride)\b", re.I),
+    "baptismal": re.compile(r"\b(bapti[sz]m|bapti[sz]ed|baptismal|binyag|bautismo)\b", re.I),
+}
+_TITLE_TYPE = {"baptism": "baptismal", "baptisim": "baptismal", "baptizm": "baptismal", "baptismal": "baptismal",
+               "confirmation": "confirmation", "marriage": "marriage", "matrimony": "marriage"}
+
+
+def detect_certificate_type(text: str) -> str | None:
+    """Guess baptismal / confirmation / marriage from the scan's own wording.
+
+    Returns None when the text gives no clear sign. Staff can still change it.
+    """
+    text = (text or "")[:MAX_TEXT_CHARS]
+    title = _TITLE.search(text)
+    if title:
+        word = (title.group(1) or title.group(2) or "").lower()
+        return _TITLE_TYPE.get(word, "baptismal" if word.startswith("bapti") else None)
+    counts = {kind: len(pattern.findall(text)) for kind, pattern in _TYPE_WORDS.items()}
+    if counts["marriage"] >= 2 and counts["marriage"] >= counts["confirmation"]:
+        return "marriage"
+    if counts["confirmation"] >= 1:
+        return "confirmation"
+    if counts["baptismal"] >= 1:
+        return "baptismal"
+    return None
+
+
 def parse_official_form_fields(text: str, sacrament_type: str) -> dict[str, Any]:
     """Extract best-effort form data for the selected church template."""
     # Page borders and table rules come through OCR as "|", "[", "]" etc. at the

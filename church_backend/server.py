@@ -40,7 +40,7 @@ from certificate_preview import render_preview_png, PreviewUnavailable
 from official_preview import preview_png as official_preview_png
 from walk_in import validate_walk_in, valid_person_name, approximate_date
 from archive_matching import find_record
-from ocr_fields import parse_official_form_fields
+from ocr_fields import detect_certificate_type, parse_official_form_fields
 from ai_extract import ai_assist, ai_enabled
 import qrph_payments
 from upload_checks import document_matches, recording_matches
@@ -1681,6 +1681,10 @@ def api_archive_ocr_preview():
     try:
         file.save(temp_path)
         text_value = extract_text_from_path(temp_path)
+        # The scan's own wording decides the certificate type, not the open tab.
+        detected = detect_certificate_type(text_value)
+        if detected and detected != category and detected in allowed_types_for_current_role():
+            category = detected
         parsed = parse_official_form_fields(text_value, category)
         # AI fills fields the label-based reader missed; Staff still review everything.
         parsed = ai_assist(text_value, parsed, category, log=app.logger.warning)
@@ -1692,6 +1696,8 @@ def api_archive_ocr_preview():
             "warnings": parsed["warnings"],
             "aiUsed": parsed.get("aiUsed", False),
             "aiFilled": parsed.get("aiFilled", []),
+            "sacramentType": category,
+            "detectedType": detected,
         }, 200
     except RuntimeError as error:
         return {"error": str(error)}, 503

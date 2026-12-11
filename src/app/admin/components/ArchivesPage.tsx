@@ -318,6 +318,14 @@ const previewOcr = async (selectedFile: File) => {
     }
     const extracted = (data.recordData || {}) as TemplateRecordData
     const archive = (data.archiveFields || {}) as Record<string, string>
+    // The scan's own wording decides the type; switch the form if it differs.
+    const detectedType = ['baptismal', 'confirmation', 'marriage'].includes(data.sacramentType) ? data.sacramentType as string : submittedCategory
+    const typeMoved = detectedType !== submittedCategory
+    if (typeMoved) {
+      setForm(prev => ({ ...prev, sacrament_type: detectedType }))
+      setRecordData({})
+      toast.warning('This scan reads as a ' + detectedType + ' certificate, so the Sacrament Type was changed to ' + detectedType + '. Change it back if this is wrong.')
+    }
     setOcrText(data.text || '')
     setOcrSuggestions(data.suggestions || {})
     setOcrWarnings(Array.isArray(data.warnings) ? data.warnings : [])

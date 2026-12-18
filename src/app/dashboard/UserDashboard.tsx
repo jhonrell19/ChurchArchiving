@@ -15,7 +15,8 @@ export default function UserDashboard({services}:{services:Service[]}) {
   const [page,setPage]=useState<Page>('home')
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (['returned','cancelled'].includes(params.get('checkout') || '')) setPage('requests')
+    if (['returned','cancelled'].includes(params.get('checkout') || '') ||
+        ['returned','cancelled'].includes(params.get('paypal') || '')) setPage('requests')
   }, [])
   const navigate=(value:Page)=>{setPage(value)}
   return <WorkspaceShell title={USER_NAV.find(item=>item.id===page)?.label || 'Smart Parish'} role="Parishioner" navigation={<>

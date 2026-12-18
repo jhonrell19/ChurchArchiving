@@ -86,7 +86,7 @@ class ServerWiringTests(unittest.TestCase):
         self.assertIn("detect_image_mime", body)
 
     def test_release_accepts_staff_verified_qrph(self):
-        self.assertIn('{"CASH", "PAYMONGO_LIVE", "QRPH_VERIFIED"}', SERVER)
+        self.assertIn('{"CASH", "PAYMONGO_LIVE", "QRPH_VERIFIED", "PAYPAL_LIVE"}', SERVER)
 
 
 if __name__ == "__main__":

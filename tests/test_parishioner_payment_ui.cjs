@@ -17,7 +17,7 @@ assert.match(view, /const canPayOnline = canStartCheckout && paymentMode === 'li
 // Parishioners are never offered a sandbox (test-mode) checkout.
 assert.doesNotMatch(view, /canSimulateTest|TEST MODE/)
 assert.match(view, /const canResumeCheckout = eligibleForPayment && pricingReady && checkoutConfigured/)
-assert.match(view, /const canUsePayMongo = !useParishQr && req\.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&\s+\(canPayOnline \|\| canResumeCheckout\)/)
+assert.match(view, /const canUsePayMongo = !paypal\.available && !useParishQr && req\.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&\s+\(canPayOnline \|\| canResumeCheckout\)/)
 // Staff-verified parish QR Ph replaces (never sits beside) the PayMongo button: still one Pay Online.
 assert.match(view, /const useParishQr = manualQrph && paymentMode !== 'live'/)
 assert.match(view, /const canPayByQr = useParishQr && eligibleForPayment && pricingReady && !qrReportOpen/)
@@ -56,6 +56,6 @@ assert.match(proxy, /payment-result\$\/\.test\(path\)\) return m === 'POST' && r
 
 // A sandbox test payment must NEVER authorize official certificate release.
 assert.match(tracker, /Test payment recorded — no real funds collected/)
-assert.match(release, /\['CASH', 'PAYMONGO_LIVE', 'QRPH_VERIFIED'\]/)
+assert.match(release, /\['CASH', 'PAYMONGO_LIVE', 'QRPH_VERIFIED', 'PAYPAL_LIVE'\]/)
 assert.match(backend, /Official release requires a verified real cash receipt or live payment/)
 console.log('PASS: one original-style Pay Online button, old-session resume and verification, no duplicate charges or sandbox release')

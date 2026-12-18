@@ -101,6 +101,10 @@ if (
     if (m === 'GET') return ['USER', 'STAFF', 'ADMIN'].includes(role)
     return m === 'POST' && role === 'ADMIN'
   }
+  // YouTube Data API: Administrator checks a pasted link or whether channel upload is set up.
+  if (path === 'api/youtube/config' || path === 'api/youtube/lookup') return m === 'GET' && role === 'ADMIN'
+  // PayPal: the parishioner starts and finishes their own order; Flask checks PayPal's answer.
+  if (/^api\/requests\/\d+\/paypal-(order|capture)$/.test(path)) return m === 'POST' && role === 'USER'
   if (/^api\/requests\/\d+\/qrph-claim$/.test(path)) return m === 'POST' && role === 'USER'
   if (/^api\/requests\/\d+\/qrph-review$/.test(path)) return m === 'POST' && ['STAFF'].includes(role)
 

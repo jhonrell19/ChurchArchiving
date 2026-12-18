@@ -6,12 +6,12 @@
  */
 export const isTestCertificatePayment = (paymentMethod?: string | null): boolean => {
   const method = (paymentMethod || '').toUpperCase()
-  return method === 'DEMO' || method.startsWith('PAYMONGO_TEST')
+  return method === 'DEMO' || method.startsWith('PAYMONGO_TEST') || method.startsWith('PAYPAL_SANDBOX')
 }
 
-/** Real money the parish has verified: office cash, live PayMongo checkout, or a
- * QR Ph transfer a Staff member matched in the PayMongo dashboard. */
-export const CONFIRMED_CERTIFICATE_PAYMENT_METHODS = ['CASH', 'PAYMONGO_LIVE', 'QRPH_VERIFIED']
+/** Real money the parish has verified: office cash, live PayMongo or PayPal checkout,
+ * or a QR Ph transfer a Staff member matched in the PayMongo dashboard. */
+export const CONFIRMED_CERTIFICATE_PAYMENT_METHODS = ['CASH', 'PAYMONGO_LIVE', 'QRPH_VERIFIED', 'PAYPAL_LIVE']
 
 export const isConfirmedCertificatePayment = (
   paymentStatus?: string | null,

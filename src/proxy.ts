@@ -22,7 +22,7 @@ export async function proxy(request: NextRequest) {
 
   // CSRF guard for cookies on all state-changing browser APIs. The only
   // exceptions use HMAC/Bearer secrets checked inside their route handlers.
-  if (originBound && pathname !== '/api/paymongo/webhook' && !signedCleanup) {
+  if (originBound && pathname !== '/api/paymongo/webhook' && pathname !== '/api/paypal/webhook' && !signedCleanup) {
     const origin = request.headers.get('origin')
     const configured = process.env.APP_BASE_URL?.replace(/\/$/, '')
     const production = process.env.NODE_ENV === 'production'

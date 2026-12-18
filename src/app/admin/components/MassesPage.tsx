@@ -69,6 +69,35 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
   const [autoAuthorized, setAutoAuthorized] = useState(false)
   const [autoPublish, setAutoPublish] = useState(false)
   const [videoUrl, setVideoUrl] = useState('')
+  // YouTube Data API: link details and upload to the parish channel.
+  const [youtube, setYoutube] = useState({ lookupEnabled: false, uploadEnabled: false })
+  const [uploadToYouTube, setUploadToYouTube] = useState(false)
+  const [ytChecking, setYtChecking] = useState(false)
+  const [ytVideo, setYtVideo] = useState<{ title: string; channel: string; thumbnail: string;
+    duration: string; privacyStatus: string; playable: boolean } | null>(null)
+  useEffect(() => {
+    fetch('/api/backend/api/youtube/config', { cache: 'no-store' })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => { if (data) setYoutube({ lookupEnabled: data.lookupEnabled === true, uploadEnabled: data.uploadEnabled === true }) })
+      .catch(() => undefined)
+  }, [])
+  const checkYouTubeLink = async () => {
+    if (!videoUrl.trim()) { toast.warning('Paste a YouTube link first.'); return }
+    setYtChecking(true)
+    setYtVideo(null)
+    try {
+      const res = await fetch('/api/backend/api/youtube/lookup?url=' + encodeURIComponent(videoUrl.trim()), { cache: 'no-store' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) { toast.error(data.error || 'Could not check this YouTube link.'); return }
+      setYtVideo(data.video)
+      setForm(previous => ({ ...previous,
+        title: previous.title || data.video.title || '',
+        duration: previous.duration || data.video.duration || '' }))
+      if (!data.video.playable) toast.warning('This video is ' + data.video.privacyStatus + '. Set it to Public or Unlisted on YouTube so parishioners can watch it.')
+    } finally {
+      setYtChecking(false)
+    }
+  }
 
   const [transcriptionForm, setTranscriptionForm] = useState<Record<number, {
     transcriptText: string
@@ -272,6 +301,7 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
       }
       if (videoUrl.trim()) formData.append('videoUrl', videoUrl.trim())
       if (file) formData.append('file', file)
+      if (file && uploadToYouTube) formData.append('uploadToYouTube', '1')
 
       const res = await fetch('/api/backend/api/masses', {
         method: 'POST',
@@ -285,6 +315,11 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
         return
       }
 
+      if (data.youtube?.url) {
+        toast.success(data.youtube.privacyStatus === 'private'
+          ? 'Uploaded to the parish YouTube channel. YouTube keeps it Private until Google approves our API audit.'
+          : 'Uploaded to the parish YouTube channel.')
+      }
       toast.success('Homily record added successfully.')
       const newId = Number(data?.mass?.id)
       // Automatic transcription: the separate recording, or the uploaded file when small enough.
@@ -302,6 +337,8 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
 
       setFile(null)
       setVideoUrl('')
+      setYtVideo(null)
+      setUploadToYouTube(false)
       setAutoRecording(null)
       setShowForm(false)
       await loadMasses()
@@ -534,10 +571,26 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
               <label htmlFor="mass-video-url" className="mb-1 block text-sm font-semibold text-emerald-950">
                 YouTube Homily video link (recommended for Render Free)
               </label>
-              <input id="mass-video-url" type="url" value={videoUrl}
-                onChange={event => setVideoUrl(event.target.value)}
-                placeholder="https://www.youtube.com/watch?v=XXXXXXXXXXX"
-                className="w-full rounded-lg border border-emerald-300 bg-white p-3 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" />
+              <div className="flex gap-2">
+                <input id="mass-video-url" type="url" value={videoUrl}
+                  onChange={event => { setVideoUrl(event.target.value); setYtVideo(null) }}
+                  placeholder="https://www.youtube.com/watch?v=XXXXXXXXXXX"
+                  className="w-full rounded-lg border border-emerald-300 bg-white p-3 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" />
+                {youtube.lookupEnabled && (
+                  <button type="button" onClick={() => void checkYouTubeLink()} disabled={ytChecking}
+                    className="shrink-0 rounded-lg border border-emerald-700 px-3 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-60">
+                    {ytChecking ? 'Checking…' : 'Check video'}
+                  </button>
+                )}
+              </div>
+              {ytVideo && (
+                <div className="mt-2 flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-2">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- YouTube thumbnail from i.ytimg.com */}
+                  {ytVideo.thumbnail && <img src={ytVideo.thumbnail} alt="" className="h-16 w-28 rounded object-cover" />}
+                  <p className="text-sm text-slate-800"><b>{ytVideo.title}</b><br />{ytVideo.channel} · {ytVideo.duration || 'length unknown'} ·{' '}
+                    <span className={ytVideo.playable ? 'text-emerald-800' : 'text-red-700'}>{ytVideo.privacyStatus}</span></p>
+                </div>
+              )}
               <p className="mt-1 text-sm text-slate-600">
                 Store an unlisted YouTube video link. Upload the original recording separately to the parish backup drive for transcription.
               </p>
@@ -552,6 +605,13 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
                 onChange={e => void chooseMediaFile(e.target.files?.[0] || null)}
                 className={inputCls}
               />
+              {youtube.uploadEnabled && (
+                <label className="mt-2 flex items-start gap-2 text-sm text-slate-800">
+                  <input type="checkbox" className="mt-1" checked={uploadToYouTube} onChange={e => setUploadToYouTube(e.target.checked)} />
+                  <span>Upload this video (MP4 or MOV) to the parish YouTube channel instead of our storage.
+                    YouTube keeps it <b>Private</b> until Google approves our API audit.</span>
+                </label>
+              )}
             </div>
             <fieldset className="md:col-span-3 space-y-2 rounded-lg border border-emerald-200 bg-white p-3">
               <legend className="px-1 text-sm font-semibold text-emerald-950">Automatic transcription</legend>

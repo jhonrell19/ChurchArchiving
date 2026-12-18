@@ -27,6 +27,7 @@ const PUBLIC_API_ROUTES = new Set([
   '/api/auth/staff-mfa', // verified separately against a short-lived MFA challenge
   '/api/verification', // pending membership evidence uses a separate token
   '/api/paymongo/webhook', // verified by PayMongo HMAC, never a browser cookie
+  '/api/paypal/webhook', // event is re-checked with PayPal by the server, never a browser cookie
   '/api/public-notices',
   '/api/parish-calendar',
   '/api/portal-config',

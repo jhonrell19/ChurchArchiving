@@ -172,10 +172,36 @@ export default function RequestsPage() {
   const [paymentNotice,setPaymentNotice] = useState('')
   const [qrPay, setQrPay] = useState<{ id: number; amount: number; fee: number } | null>(null)
   const [manualQrph, setManualQrph] = useState(false)
+  const [paypal, setPaypal] = useState<{ available: boolean; mode: 'sandbox' | 'live' | null }>({ available: false, mode: null })
+  const [paypalBusyId, setPaypalBusyId] = useState<number | null>(null)
   useEffect(() => {
     const params = new URLSearchParams(location.search)
     const id = params.get('requestId')
     if (!id || !/^\d+$/.test(id)) return
+    // PayPal sends the parishioner back here with ?token=<order ID>.
+    // Our server captures the order and checks PayPal's answer itself.
+    const paypalReturn = params.get('paypal')
+    if (paypalReturn) {
+      history.replaceState(null, '', location.pathname)
+      if (paypalReturn === 'cancelled') { setPaymentNotice('PayPal payment cancelled. You were not charged.'); return }
+      const orderId = params.get('token') || ''
+      if (paypalReturn !== 'returned' || !/^[A-Z0-9]{10,30}$/.test(orderId)) return
+      setPaymentNotice('Confirming your payment with PayPal…')
+      void fetch(`/api/backend/api/requests/${id}/paypal-capture`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orderId }),
+      }).then(async res => {
+        const data = await res.json().catch(() => ({}))
+        if (res.ok && data.paymentStatus === 'Paid') {
+          setPaymentNotice(`Payment received for request IFI-REQ-${id.padStart(4, '0')}. PayPal reference: ${data.paymentReference}.`)
+        } else if (res.status === 202) {
+          setPaymentNotice(data.message || 'PayPal is still processing your payment. Do not pay again; refresh in a few minutes.')
+        } else {
+          setPaymentNotice((data.error || 'PayPal could not confirm the payment.') + ' Do not pay again; ask the parish office to check request #' + id + '.')
+        }
+        void loadRequests()
+      }).catch(() => setPaymentNotice('Could not reach the server to confirm the PayPal payment. Do not pay again; refresh this page.'))
+      return
+    }
     if (params.get('checkout')==='cancelled') { setPaymentNotice('Checkout cancelled.'); return }
     if (params.get('checkout')!=='returned') return
     const abort = new AbortController()
@@ -231,6 +257,8 @@ export default function RequestsPage() {
           : data.onlinePaymentMode === 'test' ? 'test' : 'unavailable')
         setCheckoutConfigured(data.onlineCheckoutConfigured === true)
         setManualQrph(data.manualQrphAvailable === true)
+        setPaypal({ available: data.paypalAvailable === true,
+          mode: data.paypalMode === 'live' ? 'live' : data.paypalMode === 'sandbox' ? 'sandbox' : null })
         setServiceFees(data.serviceFees || {})
         setPricingReady(true)
       })
@@ -615,6 +643,28 @@ if (
     } catch (error) {
       console.warn('PayMongo checkout error:', error)
       toast.error('Unable to reach payment checkout.')
+    }
+  }
+
+  const payWithPayPal = async (requestId: number) => {
+    if (paypalBusyId !== null) return
+    setPaypalBusyId(requestId)
+    try {
+      const res = await fetch(`/api/backend/api/requests/${requestId}/paypal-order`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (res.ok && data.paymentStatus === 'Paid') {
+        toast.success('This request is already paid through PayPal.'); await loadRequests(); return
+      }
+      if (!res.ok) { toast.error(data.error || 'PayPal is not available right now.'); return }
+      const url = String(data.approveUrl || '')
+      if (!url.startsWith('https://www.sandbox.paypal.com/') && !url.startsWith('https://www.paypal.com/')) {
+        toast.error('Invalid payment destination.'); return
+      }
+      window.location.assign(url)
+    } catch {
+      toast.error('Unable to reach PayPal.')
+    } finally {
+      setPaypalBusyId(null)
     }
   }
 
@@ -1090,7 +1140,9 @@ if (
                 const useParishQr = manualQrph && paymentMode !== 'live'
                 const qrReportOpen = req.qrphClaim?.status === 'submitted'
                 const canPayByQr = useParishQr && eligibleForPayment && pricingReady && !qrReportOpen
-                const canUsePayMongo = !useParishQr && req.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&
+                // PayPal replaces QR Ph: the server marks the request Paid automatically.
+                const canPayByPayPal = paypal.available && eligibleForPayment && pricingReady
+                const canUsePayMongo = !paypal.available && !useParishQr && req.paymentMethod !== 'PAYMONGO_TEST_RECONCILED' &&
                   (canPayOnline || canResumeCheckout)
 
                 return (
@@ -1171,6 +1223,8 @@ if (
                                 : 'A previous checkout is awaiting verification. Do not attempt another payment; contact the parish office.'
                               : canPayOnline
                                 ? 'Your request is approved. Online checkout is available.'
+                                : canPayByPayPal
+                                  ? 'Your request is approved. Pay online with PayPal using the button below.'
                                 : canPayByQr
                                   ? 'Your request is approved. Pay online by QR Ph using the button below.'
                                   : 'Your request is approved. Online payment is not available; coordinate payment with the parish office.'}
@@ -1195,6 +1249,8 @@ if (
                                 : 'Your document is prepared, but an earlier checkout is still unverified. Do not retry payment; contact parish staff.'
                               : canPayOnline
                                 ? 'Your stamped certificate is ready for pickup. Pay online now or at the parish office.'
+                                : canPayByPayPal
+                                  ? 'Your stamped certificate is ready for pickup. Pay with PayPal now, or pay at the parish office.'
                                 : canPayByQr
                                   ? 'Your stamped certificate is ready for pickup. Pay by QR Ph now, or pay at the parish office.'
                                   : 'Your stamped certificate is ready for pickup. Pay at the parish office and bring a valid ID.'}
@@ -1258,6 +1314,22 @@ if (
                             Hide From My History
                           </button>
                         )}
+                        {canPayByPayPal && (
+                          <button
+                            type="button"
+                            disabled={paypalBusyId !== null}
+                            onClick={() => void payWithPayPal(req.id)}
+                            className="inline-flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg bg-[#0070ba] px-4 py-2 font-display text-[12px] font-semibold text-white transition-colors hover:bg-[#005ea6] disabled:opacity-60"
+                            aria-label={`Pay ${formatPeso(req.totalFee)} with PayPal for request IFI-REQ-${String(req.id).padStart(4, '0')}`}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <i className="ti ti-brand-paypal text-[16px]" aria-hidden="true" />
+                              {paypalBusyId === req.id ? 'Opening PayPal…' : `Pay ${formatPeso(req.totalFee)} with PayPal`}
+                            </span>
+                            <span className="text-[10px]">{paypal.mode === 'sandbox' ? 'PayPal sandbox · test, no real money' : 'PayPal account or card'}</span>
+                          </button>
+                        )}
+
                         {canPayByQr && (
                           <button
                             type="button"

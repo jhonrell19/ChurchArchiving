@@ -41,6 +41,7 @@ from official_preview import preview_png as official_preview_png
 from walk_in import validate_walk_in, valid_person_name, approximate_date
 from archive_matching import find_record
 from ocr_fields import detect_certificate_type, parse_official_form_fields
+import paypal_payments
 from ai_extract import ai_assist, ai_enabled
 import qrph_payments
 from upload_checks import document_matches, recording_matches
@@ -518,6 +519,9 @@ def protect_backend_boundary():
     if request.path == "/api/paymongo/confirm-internal" and g.user_role == "PAYMONGO_WEBHOOK":
         return None
 
+    if request.path == "/api/paypal/webhook-internal" and g.user_role == "PAYPAL_WEBHOOK":
+        return None
+
     if g.user_role not in {"USER", "ADMIN", "STAFF"}:
 
         return {"error": "Invalid authenticated role"}, 401
@@ -603,7 +607,7 @@ def _payment_is_test_only(cert_request):
     # Sandbox transactions must never authorize official release on staging,
     # development, or production even if SMART_PARISH_ENV is misconfigured.
     method = (cert_request.payment_method or '').upper()
-    return method == 'DEMO' or method.startswith('PAYMONGO_TEST')
+    return method == 'DEMO' or method.startswith('PAYMONGO_TEST') or method.startswith('PAYPAL_SANDBOX')
 
 
 def can_access_filepath(filepath):
@@ -3401,7 +3405,7 @@ def api_update_request_status(request_id):
         if status == "Released":
             if _payment_is_test_only(cert_request):
                 return {"error": "Test-mode payment cannot authorize a production certificate release."}, 409
-            if cert_request.payment_status != "Paid" or cert_request.payment_method not in {"CASH", "PAYMONGO_LIVE", "QRPH_VERIFIED"}:
+            if cert_request.payment_status != "Paid" or cert_request.payment_method not in {"CASH", "PAYMONGO_LIVE", "QRPH_VERIFIED", "PAYPAL_LIVE"}:
                 return {
                     "error": "Official release requires a verified real cash receipt or live payment."
                 }, 409
@@ -5122,7 +5126,10 @@ def certificate_pricing():
         "onlinePaymentMode": configured_mode,
         "onlineCheckoutConfigured": online_checkout_configured,
         # Real-money QR Ph paid to the parish's own code, confirmed by Staff.
-        "manualQrphAvailable": qrph_code_configured(),
+        # PayPal replaces QR Ph as the online payment when its keys are set.
+        "paypalAvailable": paypal_payments.paypal_configured(),
+        "paypalMode": (paypal_payments.paypal_mode() if paypal_payments.paypal_configured() else None),
+        "manualQrphAvailable": qrph_code_configured() and not paypal_payments.paypal_configured(),
         "demoChargePhp": (demo_charge_cents() or 0) // 100,
         "serviceFees": PARISH_FEES["sacramentalServices"],
         "note": PARISH_FEES["notes"],
@@ -5736,6 +5743,160 @@ def api_review_qrph_claim(request_id):
         db.session.rollback()
         app.logger.exception("QR Ph review failed")
         return {"error": "The review could not be saved. Nothing was changed."}, 500
+
+
+# PAYPAL_CHECKOUT_V1: server-created order, server-side capture and checks.
+
+
+def paypal_charge_cents(cert):
+    # PayPal sandbox uses fake money, so the full published fee is charged.
+    return int(cert.total_fee or 0) * 100
+
+
+def _paypal_finish(cert, order, mode, actor):
+    """Mark the request Paid only after PayPal's own answer is checked."""
+    capture_id, problem = paypal_payments.verified_capture(order, cert.id, paypal_charge_cents(cert))
+    if problem == "pending":
+        db.session.commit()
+        return {"ok": False, "pending": True, "paymentStatus": cert.payment_status,
+                "message": "PayPal is still processing this payment. Do not pay again."}, 202
+    if problem:
+        db.session.rollback()
+        return {"error": problem}, 409
+    cert.payment_status = "Paid"
+    cert.payment_method = paypal_payments.method_name(mode)
+    cert.payment_reference = capture_id
+    cert.paid_at = datetime.utcnow()
+    db.session.add(AuditLog(user=actor, action=f"PayPal {mode} payment verified for request #{cert.id}: capture {capture_id}",
+                            document_id=cert.matched_document_id))
+    db.session.commit()
+    return {"ok": True, "requestId": cert.id, "requesterUserId": cert.requester_user_id,
+            "sacramentType": cert.sacrament_type, "paymentStatus": cert.payment_status,
+            "paymentMethod": cert.payment_method, "paymentReference": cert.payment_reference}, 200
+
+
+@app.route("/api/requests/<int:request_id>/paypal-order", methods=["POST"])
+def api_paypal_order(request_id):
+    denied = require_roles("USER")
+    if denied:
+        return denied
+    try:
+        mode = paypal_payments.paypal_mode()
+    except ValueError:
+        return {"error": "PayPal payment is not available right now. Please pay at the parish office."}, 503
+    public_url = os.getenv("APP_BASE_URL", "").rstrip("/")
+    if not public_url.startswith("https://"):
+        return {"error": "PayPal needs the site's HTTPS address (APP_BASE_URL)."}, 503
+    cert = db.session.query(CertificateRequest).filter_by(id=request_id).with_for_update().one_or_none()
+    if not cert:
+        return {"error": "Request not found."}, 404
+    if cert.requester_user_id != current_user_id():
+        return {"error": "Forbidden."}, 403
+    if cert.status not in {"Approved", "Ready"}:
+        return {"error": "Payment opens after the parish office approves your request."}, 409
+    if cert.payment_status == "Paid":
+        return {"error": "This request is already paid."}, 409
+    if paypal_charge_cents(cert) <= 0:
+        return {"error": "This request has no fee to pay."}, 409
+    try:
+        # Reuse an unfinished order so the parishioner can never pay twice.
+        if cert.payment_method == paypal_payments.method_name(mode, pending=True) and cert.payment_reference:
+            order = paypal_payments.get_order(cert.payment_reference)
+            if order.get("status") == "COMPLETED":
+                return _paypal_finish(cert, order, mode, g.user_email or "USER")
+            if order.get("status") == "APPROVED":
+                return _paypal_finish(cert, paypal_payments.capture_order(cert.payment_reference), mode, g.user_email or "USER")
+            link = paypal_payments.approve_link(order)
+            if link and order.get("status") in {"CREATED", "PAYER_ACTION_REQUIRED"}:
+                db.session.rollback()
+                return {"approveUrl": link, "orderId": cert.payment_reference, "mode": mode}, 200
+        order_id, link = paypal_payments.create_order(
+            cert.id, paypal_charge_cents(cert),
+            f"{(cert.sacrament_type or 'Certificate').title()} certificate - request IFI-REQ-{cert.id:04d}",
+            f"{public_url}/dashboard?paypal=returned&requestId={cert.id}",
+            f"{public_url}/dashboard?paypal=cancelled&requestId={cert.id}")
+    except paypal_payments.PayPalError as ex:
+        db.session.rollback()
+        app.logger.warning("PayPal order for request %s failed: %s", request_id, ex)
+        return {"error": str(ex)}, 502
+    if not order_id or not link:
+        db.session.rollback()
+        return {"error": "PayPal did not return a payment page."}, 502
+    cert.payment_method = paypal_payments.method_name(mode, pending=True)
+    cert.payment_reference = order_id
+    db.session.add(AuditLog(user=g.user_email or "USER", action=f"PayPal {mode} order {order_id} created for request #{cert.id}",
+                            document_id=cert.matched_document_id))
+    db.session.commit()
+    return {"approveUrl": link, "orderId": order_id, "mode": mode}, 200
+
+
+@app.route("/api/requests/<int:request_id>/paypal-capture", methods=["POST"])
+def api_paypal_capture(request_id):
+    denied = require_roles("USER")
+    if denied:
+        return denied
+    try:
+        mode = paypal_payments.paypal_mode()
+    except ValueError:
+        return {"error": "PayPal is not configured."}, 503
+    order_id = str((request.get_json(silent=True) or {}).get("orderId") or "")
+    cert = db.session.query(CertificateRequest).filter_by(id=request_id).with_for_update().one_or_none()
+    if not cert:
+        return {"error": "Request not found."}, 404
+    if cert.requester_user_id != current_user_id():
+        return {"error": "Forbidden."}, 403
+    if cert.payment_status == "Paid" and cert.payment_method == paypal_payments.method_name(mode):
+        db.session.rollback()
+        return {"ok": True, "paymentStatus": "Paid", "paymentMethod": cert.payment_method,
+                "paymentReference": cert.payment_reference}, 200
+    # Only the order this request created can be captured: the return link alone proves nothing.
+    if cert.payment_method != paypal_payments.method_name(mode, pending=True) or cert.payment_reference != order_id:
+        db.session.rollback()
+        return {"error": "This PayPal payment does not belong to this request."}, 409
+    try:
+        order = paypal_payments.capture_order(order_id)
+    except paypal_payments.PayPalError as ex:
+        db.session.rollback()
+        app.logger.warning("PayPal capture for request %s failed: %s", request_id, ex)
+        return {"error": str(ex) + " You were not charged twice; try again or ask the parish office."}, 502
+    return _paypal_finish(cert, order, mode, g.user_email or "USER")
+
+
+@app.route("/api/paypal/webhook-internal", methods=["POST"])
+def api_paypal_webhook_internal():
+    # Called only by the website's /api/paypal/webhook with the internal key.
+    # The event is only a hint: the order is read back from PayPal before anything changes.
+    if request.headers.get("X-User-Role") != "PAYPAL_WEBHOOK":
+        return {"error": "Forbidden"}, 403
+    try:
+        mode = paypal_payments.paypal_mode()
+    except ValueError:
+        return {"error": "PayPal is not configured."}, 503
+    data = request.get_json(silent=True) or {}
+    event = data.get("event") or {}
+    headers = {k.lower(): str(v) for k, v in (data.get("headers") or {}).items()}
+    try:
+        if os.getenv("PAYPAL_WEBHOOK_ID") and not paypal_payments.verify_webhook(headers, event):
+            return {"error": "Webhook signature not verified."}, 401
+    except paypal_payments.PayPalError:
+        return {"error": "PayPal could not verify the webhook."}, 503
+    order_id = paypal_payments.order_id_from_webhook(event)
+    if not order_id:
+        return {"received": True}, 200
+    cert = db.session.query(CertificateRequest).filter_by(
+        payment_reference=order_id, payment_method=paypal_payments.method_name(mode, pending=True)
+    ).with_for_update().one_or_none()
+    if not cert:
+        db.session.rollback()
+        return {"received": True}, 200
+    try:
+        order = paypal_payments.get_order(order_id)
+        if order.get("status") == "APPROVED":
+            order = paypal_payments.capture_order(order_id)
+    except paypal_payments.PayPalError:
+        db.session.rollback()
+        return {"error": "PayPal unavailable."}, 503
+    return _paypal_finish(cert, order, mode, "PAYPAL_WEBHOOK")
 
 
 @app.route("/api/paymongo/confirm-internal", methods=["POST"])

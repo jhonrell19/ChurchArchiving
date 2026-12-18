@@ -32,6 +32,8 @@ class MassVideoLinkTests(unittest.TestCase):
             "os": __import__("os"),
             "re": __import__("re"),
             "g": SimpleNamespace(user_email="staff@example.test"),
+            # No YouTube API key in tests: the link is checked by format only.
+            "youtube_api": SimpleNamespace(lookup_enabled=lambda: False, upload_enabled=lambda: False),
         }
         tree = ast.parse(SERVER.read_text(encoding="utf-8"))
         fn = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "api_create_mass")

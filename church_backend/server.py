@@ -42,6 +42,7 @@ from walk_in import validate_walk_in, valid_person_name, approximate_date
 from archive_matching import find_record
 from ocr_fields import detect_certificate_type, parse_official_form_fields
 import paypal_payments
+import youtube_api
 from ai_extract import ai_assist, ai_enabled
 import qrph_payments
 from upload_checks import document_matches, recording_matches
@@ -4009,6 +4010,22 @@ def api_create_mass():
             if not re.fullmatch(r"[a-zA-Z0-9_-]{11}", video_id or ""):
                 return {"error": "YouTube video ID is invalid."}, 400
             video_url = "https://www.youtube.com/watch?v=" + video_id
+            if youtube_api.lookup_enabled():
+                # Ask YouTube itself: only public or unlisted, embeddable videos can be watched here.
+                try:
+                    details = youtube_api.lookup(video_id)
+                except youtube_api.YouTubeError as ex:
+                    return {"error": str(ex)}, 502
+                if details is None:
+                    return {"error": "YouTube has no video with this link. Check the link."}, 400
+                if not details["playable"]:
+                    return {"error": f"This YouTube video is {details['privacyStatus']} or cannot be embedded. Set it to Public or Unlisted on YouTube first."}, 400
+                title = title or details["title"]
+                duration = duration or details["duration"]
+        upload_to_youtube = request.form.get("uploadToYouTube") == "1"
+        youtube_upload = None
+        if upload_to_youtube and not file:
+            return {"error": "Choose a video file to upload to YouTube."}, 400
         if file and video_url:
             return {"error": "Choose either a YouTube link or an uploaded file, not both."}, 400
 
@@ -4031,7 +4048,12 @@ def api_create_mass():
         elif file:
             if os.path.splitext(secure_filename(file.filename or ""))[1].lower() not in {".mp4", ".mov", ".mp3", ".m4a", ".wav"}:
                 return {"error": "Unsupported recording type; use MP4, MOV, MP3, M4A or WAV."}, 415
-            if os.environ.get("RENDER_SERVICE_ID") and not private_uploads.enabled():
+            if upload_to_youtube:
+                if not youtube_api.upload_enabled():
+                    return {"error": "YouTube upload is not set up. Paste a YouTube link instead."}, 503
+                if os.path.splitext(secure_filename(file.filename or ""))[1].lower() not in {".mp4", ".mov"}:
+                    return {"error": "YouTube needs a video file (MP4 or MOV)."}, 415
+            if os.environ.get("RENDER_SERVICE_ID") and not private_uploads.enabled() and not upload_to_youtube:
                 return {"error": "Video uploads require private storage on Render. Paste a YouTube link instead."}, 503
             if (file.mimetype or "").lower() not in {"video/mp4", "video/quicktime", "audio/mpeg", "audio/mp4", "audio/wav", "application/octet-stream"}:
                 return {"error": "Use an MP4, MOV, MP3, M4A or WAV recording."}, 415
@@ -4046,25 +4068,26 @@ def api_create_mass():
             if media_bytes <= 0 or media_bytes > max_mb * 1024 * 1024:
                 return {"error": f"Maximum media upload size is {max_mb} MB. Use a YouTube link for longer recordings."}, 413
 
-            relative_folder = "uploads/masses"
-
-            folder = backend_storage_path(relative_folder)
-
-            os.makedirs(folder, exist_ok=True)
-
-
-
-            filename = secure_filename(file.filename)
-
-            if not filename:
-
-                return {"error": "Invalid filename"}, 400
-
-            from uuid import uuid4
-            filepath = f"{relative_folder}/{uuid4().hex}_{filename}"
-
-            file.save(backend_storage_path(filepath))
-            private_uploads.preserve(filepath, backend_storage_path(filepath))
+            if upload_to_youtube:
+                # The video goes to the parish YouTube channel, not our storage.
+                try:
+                    youtube_upload = youtube_api.upload(
+                        file.stream, media_bytes, (file.mimetype or "video/mp4"), title,
+                        description=f"{title}\n{priest or ''}\n{mass_date or ''}\nIglesia Filipina Independiente - Maragondon, Cavite".strip())
+                except youtube_api.YouTubeError as ex:
+                    return {"error": str(ex) + " Nothing was saved."}, 502
+                filepath = youtube_upload["url"]
+            else:
+                relative_folder = "uploads/masses"
+                folder = backend_storage_path(relative_folder)
+                os.makedirs(folder, exist_ok=True)
+                filename = secure_filename(file.filename)
+                if not filename:
+                    return {"error": "Invalid filename"}, 400
+                from uuid import uuid4
+                filepath = f"{relative_folder}/{uuid4().hex}_{filename}"
+                file.save(backend_storage_path(filepath))
+                private_uploads.preserve(filepath, backend_storage_path(filepath))
 
 
 
@@ -4138,7 +4161,9 @@ def api_create_mass():
 
                 "filepath": new_mass.filepath
 
-            }
+            },
+            # Set when the recording was sent to the parish YouTube channel.
+            "youtube": youtube_upload,
 
         }, 201
 
@@ -4150,6 +4175,34 @@ def api_create_mass():
 
 
 
+
+
+@app.route("/api/youtube/config", methods=["GET"])
+def api_youtube_config():
+    denied = require_roles("ADMIN")
+    if denied:
+        return denied
+    return {"lookupEnabled": youtube_api.lookup_enabled(), "uploadEnabled": youtube_api.upload_enabled()}, 200
+
+
+@app.route("/api/youtube/lookup", methods=["GET"])
+def api_youtube_lookup():
+    """Read a pasted link's details from the YouTube Data API (title, length, privacy)."""
+    denied = require_roles("ADMIN")
+    if denied:
+        return denied
+    video_id = youtube_api.video_id_from_url(request.args.get("url", ""))
+    if not video_id:
+        return {"error": "Paste a valid YouTube video link."}, 400
+    if not youtube_api.lookup_enabled():
+        return {"error": "YouTube API key is not set."}, 503
+    try:
+        details = youtube_api.lookup(video_id)
+    except youtube_api.YouTubeError as ex:
+        return {"error": str(ex)}, 502
+    if details is None:
+        return {"error": "YouTube has no video with this link."}, 404
+    return {"video": details}, 200
 
 
 @app.route("/api/masses/<int:mass_id>/status", methods=["PATCH"])

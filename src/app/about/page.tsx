@@ -1,6 +1,5 @@
 import {publishedContent} from '@/lib/publishedSiteContent'
 import Footer from '../components/Footer'
-import HeaderCross from '@/components/HeaderCross'
 
 const TIMELINE = [
   { year: '1900',  title: 'Iglesia Católica Filipina Founded',       desc: 'Catholic Riego de Dios establishes the Iglesia Católica Filipina in Maragondon — two years before the IFI — after the Archbishop of Manila failed to act on the community\'s demands.' },
@@ -19,15 +18,18 @@ const VALUES = [
 
 
 // ── Reusable style tokens ──
+// Same parish palette as the Services page (globals.css @theme).
+const C = { wine: 'var(--color-wine)', ink: 'var(--color-ink)', muted: 'var(--color-txt-md)',
+  blush: 'var(--color-blush)', line: 'var(--color-line)' }
 const S = {
-  label:    { fontSize: '1rem', letterSpacing: '3px', textTransform: 'uppercase' as const, display: 'block', marginBottom: '12px' },
+  label:    { fontSize: '0.875rem', letterSpacing: '3px', textTransform: 'uppercase' as const, display: 'block', marginBottom: '12px' },
   h2:       { fontWeight: 600, marginBottom: '16px' },
   body:     { fontSize: '1.125rem', lineHeight: 1.75 },
-  gold:     { color: '#783645' },
-  navy:     { color: '#34292a' },
-  muted:    { color: '#605351' },
-  dimLabel: { color: '#605351' },
-  dimGold:  { color: '#605351' },
+  gold:     { color: C.wine },
+  navy:     { color: C.wine },
+  muted:    { color: C.muted },
+  dimLabel: { color: C.muted },
+  dimGold:  { color: 'rgba(255,255,255,0.8)' },
 }
 
 function SectionLabel({ text, dark = false }: { text: string; dark?: boolean }) {
@@ -51,15 +53,13 @@ export default async function AboutPage() {
     <>
 
       {/* HERO */}
-      <section style={{ background: '#f4eef0', padding: '128px 28px 80px', textAlign: 'center', position: 'relative', overflow: 'hidden', borderBottom: '1px solid rgba(120,54,69,0.15)' }}>
-        <div className="absolute inset-0 bg-grid-gold pointer-events-none" />
+      <section style={{ background: C.wine, padding: '128px 28px 80px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
         <div style={{ position: 'relative', zIndex: 10, maxWidth: '560px', margin: '0 auto' }}>
           <SectionLabel text="Who We Are" dark />
           {/* Move <HeaderCross /> anywhere in this header to relocate the cross. */}
-          <HeaderCross className="mx-auto mb-4" />
-          <h1 style={{ color: '#783645', marginBottom: '16px' }}>About Our Church</h1>
-          <p style={{ ...S.body, fontStyle: 'italic', color: '#605351', marginBottom: '24px' }}>A heritage of faith, independence, and service to the Filipino people since 1902.</p>
-          <div className="gold-divider"><span /><span className="diamond" /><span /></div>
+          <div className="text-white text-4xl mb-4" aria-hidden="true">✝</div>
+          <h1 style={{ color: '#ffffff', marginBottom: '16px' }}>About Our Church</h1>
+          <p style={{ ...S.body, fontStyle: 'italic', color: 'rgba(255,255,255,0.9)' }}>A heritage of faith, independence, and service to the Filipino people since 1902.</p>
         </div>
       </section>
 
@@ -69,23 +69,23 @@ export default async function AboutPage() {
           <div>
             <SectionLabel text="Our Story" />
             <h2 style={{ ...S.h2, ...S.navy, lineHeight: 1.35 }}>Did you know this parish was two years older than the Iglesia Filipina Independiente?</h2>
-            {story.map((p, i) => <p key={i} style={{ ...S.body, color: '#605351', marginBottom: '17px' }}>{p}</p>)}
+            {story.map((p, i) => <p key={i} style={{ ...S.body, color: C.muted, marginBottom: '17px' }}>{p}</p>)}
           </div>
-          <img src="/images/CPhoto.jpg" alt="Church" style={{ width: '100%', height: '300px', objectFit: 'cover', borderRadius: '12px', border: '1px solid rgba(120,54,69,0.25)' }} />
+          <img src="/images/CPhoto.jpg" alt="Church" style={{ width: '100%', height: '300px', objectFit: 'cover', borderRadius: '12px', border: `1px solid ${C.line}` }} />
         </div>
       </section>
 
       {/* TIMELINE */}
-      <section style={{ background: '#f4eef0', padding: '80px 28px', borderTop: '1px solid rgba(120,54,69,0.15)', borderBottom: '1px solid rgba(120,54,69,0.15)' }}>
+      <section style={{ background: C.blush, padding: '80px 28px', borderTop: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>
         <div style={{ maxWidth: '640px', margin: '0 auto' }}>
-          <SectionHeader label="History" title="Our Timeline" dark />
+          <SectionHeader label="History" title="Our Timeline" />
           <div style={{ position: 'relative', paddingLeft: '36px' }}>
-            <div style={{ position: 'absolute', left: '10px', top: 0, bottom: 0, width: '1px', background: 'rgba(120,54,69,0.2)' }} />
+            <div style={{ position: 'absolute', left: '10px', top: 0, bottom: 0, width: '1px', background: C.line }} />
             {TIMELINE.map(({ year, title, desc }, i) => (
               <div key={i} style={{ position: 'relative', marginBottom: '36px' }}>
-                <div style={{ position: 'absolute', left: '-26px', top: '4px', width: '12px', height: '12px', borderRadius: '50%', background: '#783645', border: '2px solid #f4eef0', boxShadow: '0 0 0 3px rgba(120,54,69,0.2)' }} />
+                <div style={{ position: 'absolute', left: '-26px', top: '4px', width: '12px', height: '12px', borderRadius: '50%', background: C.wine, border: `2px solid ${C.blush}`, boxShadow: `0 0 0 3px ${C.line}` }} />
                 <div style={{ ...S.label, ...S.gold, marginBottom: '4px' }}>{year}</div>
-                <div style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '17px', color: 'rgba(120,54,69,0.9)', marginBottom: '8px' }}>{title}</div>
+                <div className="font-display" style={{ fontSize: '1.2rem', fontWeight: 600, color: C.ink, marginBottom: '8px' }}>{title}</div>
                 <p style={{ ...S.body, ...S.muted }}>{desc}</p>
               </div>
             ))}
@@ -99,10 +99,10 @@ export default async function AboutPage() {
           <SectionHeader label="What We Stand For" title="Our Core Values" />
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px,1fr))', gap: '24px' }}>
             {VALUES.map(({ title, desc }) => (
-              <div key={title} style={{ background: '#fff', border: '1px solid rgba(120,54,69,0.28)', borderRadius: '12px', padding: '32px 24px', textAlign: 'center' }}>
-                <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'rgba(120,54,69,0.1)', border: '1px solid rgba(120,54,69,0.28)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px', fontSize: '22px' }}>✝</div>
-                <h3 style={{ fontFamily: 'Arial, Helvetica, sans-serif', fontSize: '18px', fontWeight: 600, color: '#34292a', marginBottom: '12px' }}>{title}</h3>
-                <p style={{ ...S.body, color: '#605351' }}>{desc}</p>
+              <div key={title} style={{ background: '#fff', border: `1px solid ${C.line}`, borderRadius: '12px', padding: '32px 24px', textAlign: 'center' }}>
+                <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: C.blush, color: C.wine, border: `1px solid ${C.line}`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px', fontSize: '22px' }}>✝</div>
+                <h3 className="font-display" style={{ fontSize: '1.25rem', fontWeight: 600, color: C.wine, marginBottom: '12px' }}>{title}</h3>
+                <p style={{ ...S.body, color: C.muted }}>{desc}</p>
               </div>
             ))}
           </div>

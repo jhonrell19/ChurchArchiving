@@ -57,31 +57,32 @@ def certificate_report():
             .order_by(month, Record.sacrament_type, channel, Record.status)]
     if fmt == "json":
         return {"rows": rows, "from": start.isoformat(), "to": end.isoformat(), "types": scope}
-    columns = ["Month", "Certificate", "Channel", "Status", "Requests", "Collected PHP"]
-    values = [[r[k] for k in ("month", "type", "channel", "status", "requests", "collected")] for r in rows]
-    output = BytesIO()
+    # Per-request list for the exports: reference numbers only, no personal names.
+    detail_query = db.session.query(Record.id, timestamp, Record.sacrament_type, channel, Record.status,
+                                     Record.payment_status, Record.payment_method, collected).filter(
+        Record.sacrament_type.in_(scope), timestamp >= first, timestamp < last)
+    if by_payment:
+        detail_query = detail_query.filter(Record.payment_status == "Paid",
+                                           func.upper(Record.payment_method).in_(["CASH", "PAYMONGO_LIVE", "QRPH_VERIFIED", "PAYPAL_LIVE"]))
+    filters = {}
+    for key, column in [('type', Record.sacrament_type), ('status', Record.status), ('method', Record.payment_method),
+                        ('channel', channel)]:
+        value = request.args.get(key)
+        if value:
+            detail_query = detail_query.filter(column == value)
+            filters[key] = value
+    details = [dict(reference=f"IFI-REQ-{rid:04d}",
+                    date=(when + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M") if when else "",
+                    type=t or "", channel=c or "online", status=st or "", payment=ps or "",
+                    method=(pm or "").upper(), collected=int(amount or 0))
+               for rid, when, t, c, st, ps, pm, amount in detail_query.order_by(timestamp, Record.id).limit(5000)]
+    from report_exports import build_pdf, build_xlsx
+    generated = datetime.now(PARISH_TZ).replace(tzinfo=None)
     if fmt == "xlsx":
-        from openpyxl import Workbook
-        workbook = Workbook()
-        sheet = workbook.active
-        sheet.title = "Certificate activity"
-        sheet.append([heading, start.isoformat(), end.isoformat()])
-        sheet.append(columns)
-        for row in values:
-            sheet.append(row)
-            for cell in sheet[sheet.max_row][:4]:
-                cell.data_type = "s"
-        sheet.freeze_panes = "A3"
-        workbook.save(output)
+        output = build_xlsx(heading, start, end, rows, details, filters, generated)
         mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     else:
-        from reportlab.lib import colors
-        from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
-        from reportlab.lib.styles import getSampleStyleSheet
-        table = Table([columns] + values, repeatRows=1)
-        table.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#24543e")),
-                                   ("TEXTCOLOR", (0, 0), (-1, 0), colors.white)]))
-        SimpleDocTemplate(output).build([Paragraph(f"{heading}: {start} to {end}", getSampleStyleSheet()["Heading1"]), table])
+        output = build_pdf(heading, start, end, rows, details, filters, generated)
         mime = "application/pdf"
     output.seek(0)
     response = send_file(output, mimetype=mime, as_attachment=True, download_name=f"certificate-activity-{start}-{end}.{fmt}")

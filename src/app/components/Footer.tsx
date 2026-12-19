@@ -14,7 +14,7 @@ const LINKS = [
   { href: '/#parish-access', label: 'Account access' },
 ]
 
-export default function Footer({address='Poblacion 2-B, Maragondon, Cavite, Philippines'}:{address?:string}) {
+export default function Footer({address='7PFQ+5G5, Maragondon, Cavite'}:{address?:string}) {
   return (
     <footer className="site-footer border-t border-gold/20 pt-12 pb-7 px-7">
       <div className="max-w-5xl mx-auto flex flex-col items-center gap-5">

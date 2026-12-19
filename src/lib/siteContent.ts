@@ -33,7 +33,7 @@ export const defaultContent: SiteContent = {
   title:'Welcome to our parish.',
   introduction:'Find Homily times and parish notices, or sign in to request a certificate.',
   photo:parishPhotos[0], services:SCHEDULE, sacraments:SACRAMENTS, ministries:MINISTRIES, story:STORY,
-  address:'Poblacion 2-B, Maragondon, Cavite, Philippines',hours:'Monday – Friday, 8:00 AM – 5:00 PM',email:'',
+  address:'7PFQ+5G5, Maragondon, Cavite',hours:'Monday – Friday, 8:00 AM – 5:00 PM',email:'',
 }
 function shortText(value:unknown, max:number):value is string {
   return typeof value==='string' && value.trim().length>0 && value.length<=max

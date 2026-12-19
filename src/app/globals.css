@@ -11,6 +11,11 @@
   --color-cream:      #f7f6f5;
   --color-txt-lt:     #fffdf8;
   --color-txt-md:     #605351;
+  /* One parish palette for public pages: wine, deep wine, ink, muted, paper, blush. */
+  --color-wine:       #783645;
+  --color-wine-dark:  #5c2834;
+  --color-blush:      #f4eef0;
+  --color-line:       #e5d6da;
 
   --font-display: var(--font-serif), Georgia, serif;
   --font-body:    var(--font-sans), system-ui, sans-serif;
@@ -100,7 +105,10 @@
 .parish-workspace table { width:100%; text-align:left; }
 .parish-workspace td,.parish-workspace th { padding:.65rem; border-bottom:1px solid #ced5db; }
 .parish-report-link { display:block; padding:.75rem 1rem; font-weight:600; color:#783645; border-left:3px solid #985444; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } .reveal {opacity:1;transform:none} .animate-fade-up,.animate-fade-down,.animate-pulse-cross {animation:none} }
+/* Request tracker: the current step gently pulses, like a delivery app. */
+@keyframes tracker-pulse { 0%,100% { box-shadow:0 0 0 0 rgba(120,54,69,.35) } 50% { box-shadow:0 0 0 8px rgba(120,54,69,0) } }
+.tracker-current { animation: tracker-pulse 2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } .reveal {opacity:1;transform:none} .animate-fade-up,.animate-fade-down,.animate-pulse-cross,.tracker-current {animation:none} }
 
 
 @theme {
@@ -234,7 +242,10 @@ input::placeholder,textarea::placeholder {color:#605351;opacity:1}
 @media(max-width:760px){.welcome {grid-template-columns:1fr}.welcome-photo {aspect-ratio:2.35}.parish-directory {grid-template-columns:1fr}.parish-directory a+a {border-left:0;border-top:1px solid var(--line)}.service-edit {grid-template-columns:1fr 1fr}.service-edit label:first-child {grid-column:1/-1}}
 .contact-directory {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem;margin-block:1.8rem}
 .contact-directory section,.editor-description {padding:1.2rem;border:1px solid var(--line);background:#ffffff}
-.contact-directory section h2:first-child {margin-top:0}.editor-description {margin-bottom:.65rem}
+.contact-directory section h2:first-child {margin-top:0}
+.contact-map {padding:1.2rem;border:1px solid var(--line);background:#ffffff;margin-bottom:1.8rem}
+.contact-map h2 {margin-top:0}
+.contact-map iframe {display:block;width:100%;height:min(60vh,26rem);border:0;border-radius:.5rem}.editor-description {margin-bottom:.65rem}
 .site-editor form>fieldset {border-radius:.35rem}
 
 

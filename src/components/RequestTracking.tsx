@@ -49,10 +49,65 @@ const formatManilaTime = (value?: string | null): string | null => {
   }).format(date) + ' PHT'
 }
 
-const badge = (done: boolean, current: boolean) =>
-  done ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
-    : current ? 'border-amber-300 bg-amber-50 text-amber-900'
-      : 'border-slate-200 bg-slate-50 text-slate-600'
+type TrackStep = { key: RequestWorkflowStep; name: string; short: string; done: boolean; detail: string }
+
+/**
+ * Delivery-app style progress: numbered circles joined by a line that fills as
+ * the request moves forward. One short label per step keeps it readable for
+ * older staff and parishioners; the current step's instruction shows below.
+ */
+function ProgressTrack({ steps, nextIndex, stopped, stoppedLabel, selectedStep, onStepSelect, requestId }: {
+  steps: TrackStep[]; nextIndex: number; stopped: boolean; stoppedLabel: string
+  selectedStep?: RequestWorkflowStep | null; onStepSelect?: (step: RequestWorkflowStep) => void; requestId: number
+}) {
+  const doneCount = steps.filter(step => step.done).length
+  const lastDone = Math.max(0, doneCount - 1)
+  const fill = steps.length > 1 ? (lastDone / (steps.length - 1)) * 100 : 0
+  const current = !stopped && nextIndex >= 0 ? steps[nextIndex] : null
+  return (
+    <div>
+      <ol className="relative grid" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+        {/* The line runs between the first and last circle centres. */}
+        <div aria-hidden="true" className="absolute top-[1.375rem] h-1.5 -translate-y-1/2 rounded-full bg-slate-200"
+          style={{ left: `${50 / steps.length}%`, right: `${50 / steps.length}%` }}>
+          <div className={`h-full rounded-full transition-[width] duration-700 ease-out ${stopped ? 'bg-rose-400' : 'bg-[var(--color-wine)]'}`}
+            style={{ width: `${fill}%` }} />
+        </div>
+        {steps.map((step, index) => {
+          const isCurrent = !stopped && index === nextIndex
+          const isSelected = selectedStep === step.key
+          const circle = step.done
+            ? 'border-[var(--color-wine)] bg-[var(--color-wine)] text-white'
+            : isCurrent ? 'border-[var(--color-wine)] bg-white text-[var(--color-wine)] tracker-current'
+              : stopped ? 'border-rose-300 bg-white text-rose-400' : 'border-slate-300 bg-white text-slate-400'
+          const content = <>
+            <span aria-hidden="true" className={`relative z-10 mx-auto flex size-11 items-center justify-center rounded-full border-[3px] text-base font-bold transition-colors duration-500 ${circle} ${isSelected ? 'ring-4 ring-[var(--color-wine)]/30' : ''}`}>
+              {step.done ? '✓' : index + 1}
+            </span>
+            <span className={`mt-2 block text-center text-sm leading-tight sm:text-base ${step.done || isCurrent ? 'font-semibold text-[var(--color-ink)]' : 'text-slate-500'}`}>
+              {step.short}
+            </span>
+            <span className="sr-only">{step.done ? ' (done)' : isCurrent ? ' (current step)' : ' (not yet)'}</span>
+          </>
+          return (
+            <li key={step.key} className="relative" aria-current={isCurrent ? 'step' : undefined}>
+              {onStepSelect
+                ? <button type="button" onClick={() => onStepSelect(step.key)} aria-expanded={isSelected}
+                    aria-controls={step.key === 'submitted' ? `staff-request-details-${requestId}` : `staff-workflow-panel-${requestId}`}
+                    title={step.name} className="block w-full rounded-lg px-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
+                    {content}
+                  </button>
+                : <div className="px-1 py-1">{content}</div>}
+            </li>
+          )
+        })}
+      </ol>
+      <p role="status" className={`mt-3 rounded-lg px-3 py-2 text-sm sm:text-base ${stopped ? 'bg-rose-50 text-rose-900' : 'bg-[var(--color-blush)] text-[var(--color-ink)]'}`}>
+        {stopped ? stoppedLabel : current ? <><b>Now: {current.name}.</b> {current.detail}</> : <b>Completed: the certificate was picked up.</b>}
+      </p>
+    </div>
+  )
+}
 
 export default function RequestTracking({
   request,
@@ -82,11 +137,16 @@ export default function RequestTracking({
   const paid = isConfirmedCertificatePayment(request.paymentStatus, method)
   const checkoutPending = (method.startsWith('PAYMONGO_') || method.startsWith('PAYPAL_')) && method.endsWith('_PENDING') && !paid
   const reversed = method === 'CASH_REVERSED' || method === 'QRPH_REVERSED'
-  const steps = [
-    { key: 'submitted' as const, name: 'Request submitted', done: true, detail: 'Open Account information & Requested information tables' },
-    { key: 'verify' as const, name: 'Staff verification', done: approved, detail: 'Verify the matching record and approve or reject' },
-    { key: 'prepare' as const, name: 'Ready for pickup', done: prepared, detail: 'Print, sign and stamp the certificate, then mark it ready for pickup' },
-    { key: 'release' as const, name: 'Picked up', done: released, detail: 'Check payment and ID, then record who picked it up' },
+  const staff = Boolean(onStepSelect)
+  const steps: TrackStep[] = [
+    { key: 'submitted', name: 'Request submitted', short: 'Submitted', done: true,
+      detail: staff ? 'Open the request details.' : 'Your request reached the parish office.' },
+    { key: 'verify', name: 'Staff verification', short: 'Verified', done: approved,
+      detail: staff ? 'Find the matching record, then approve or reject.' : 'Staff are checking the parish records.' },
+    { key: 'prepare', name: 'Ready for pickup', short: 'Ready', done: prepared,
+      detail: staff ? 'Print, sign and stamp the certificate, then mark it ready.' : 'The parish is preparing your stamped certificate.' },
+    { key: 'release', name: 'Picked up', short: 'Picked up', done: released,
+      detail: staff ? 'Check payment and ID, then record who picked it up.' : 'Pick it up at the parish office with a valid ID.' },
   ]
   const nextIndex = steps.findIndex(step => !step.done)
   const paymentLabel = recordedTestPayment
@@ -127,35 +187,9 @@ export default function RequestTracking({
   if (onStepSelect) {
     return (
       <nav aria-label={`Certificate workflow for IFI-REQ-${String(request.id).padStart(4, '0')}`}>
-        <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {steps.map((step, index) => {
-            const isCurrent = !stopped && index === nextIndex
-            const isSelected = selectedStep === step.key
-            return (
-              <li key={step.key}>
-                <button
-                  type="button"
-                  onClick={() => onStepSelect(step.key)}
-                  aria-expanded={isSelected}
-                  aria-controls={step.key === 'submitted' ? `staff-request-details-${request.id}` : `staff-workflow-panel-${request.id}`}
-                  aria-current={isCurrent ? 'step' : undefined}
-                  className={`flex min-h-40 w-full flex-col rounded-xl border-2 p-4 text-left transition-all hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${badge(step.done, isCurrent)} ${isSelected ? 'ring-2 ring-blue-600 ring-offset-2' : ''}`}
-                >
-                  <span className="flex items-center gap-2 text-base font-semibold">
-                    <span aria-hidden="true" className="inline-flex size-7 shrink-0 items-center justify-center rounded-full border border-current/30 text-sm font-bold">
-                      {step.done ? '✓' : index + 1}
-                    </span>
-                    {step.name}
-                  </span>
-                  <span className="mt-2 text-sm leading-relaxed">{step.detail}</span>
-                  <span className="mt-auto pt-3 text-sm font-semibold">
-                    {isSelected ? 'Close this step ↑' : step.done ? 'Completed · Open step →' : isCurrent ? 'Current step · Open →' : 'View step →'}
-                  </span>
-                </button>
-              </li>
-            )
-          })}
-        </ol>
+        <ProgressTrack steps={steps} nextIndex={nextIndex} stopped={stopped} requestId={request.id}
+          stoppedLabel={`Request ${status.toLowerCase()}.`} selectedStep={selectedStep} onStepSelect={onStepSelect} />
+        <p className="mt-2 text-sm text-slate-600">Tap a circle to open that step.</p>
       </nav>
     )
   }
@@ -175,26 +209,10 @@ export default function RequestTracking({
         </span>
       </div>}
 
-      {!paymentOnly && <ol className={`mt-4 grid gap-2 ${compact ? 'sm:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-4'}`}>
-        {steps.map((step, index) => {
-          const isCurrent = !stopped && index === nextIndex
-          return (
-            <li key={step.name} aria-current={isCurrent ? 'step' : undefined}
-              className={`rounded-lg border p-3 ${badge(step.done, isCurrent)}`}>
-              <div className="flex items-center gap-2">
-                <span aria-hidden="true" className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 text-sm font-bold">
-                  {step.done ? '✓' : index + 1}
-                </span>
-                <span className="text-sm font-semibold">{step.name}</span>
-              </div>
-              {!compact && <p className="mt-2 text-sm leading-relaxed">{step.detail}</p>}
-              <p className="mt-1 text-xs font-medium">
-                {step.done ? 'Recorded' : isCurrent ? 'Current stage' : stopped ? 'Not completed' : 'Awaiting'}
-              </p>
-            </li>
-          )
-        })}
-      </ol>}
+      {!paymentOnly && <div className="mt-4">
+        <ProgressTrack steps={steps} nextIndex={nextIndex} stopped={stopped} requestId={request.id}
+          stoppedLabel={`Request ${status.toLowerCase()}.`} />
+      </div>}
 
       {stopped && !paymentOnly && <div role="status" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
         Request {status.toLowerCase()}. Previous completed stages cannot be reconstructed from the current status alone.

@@ -114,3 +114,11 @@ def test_server_rules():
     assert '"manualQrphAvailable": qrph_code_configured() and not paypal_payments.paypal_configured()' in server
     proxy = (ROOT / "src/app/api/backend/[...path]/route.ts").read_text(encoding="utf-8")
     assert "paypal-(order|capture)" in proxy
+
+
+def test_demo_charge_applies_to_paypal_but_screens_show_fee():
+    server = (ROOT / "church_backend/server.py").read_text(encoding="utf-8")
+    start = server.index("def paypal_charge_cents(cert):")
+    assert "demo_charge_cents()" in server[start:start + 600]
+    start = server.index("def amount_due_cents(cert):")
+    assert "int(cert.total_fee or 0) * 100" in server[start:start + 600]

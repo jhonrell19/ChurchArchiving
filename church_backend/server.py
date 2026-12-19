@@ -252,6 +252,7 @@ def amount_due_cents(cert):
     except ImportError:  # module unavailable means PayPal cannot be configured
         return qrph_charge_cents(cert)
     if paypal.paypal_configured():
+        # Screens show the published fee even when PayPal takes the demo charge.
         return int(cert.total_fee or 0) * 100
     return qrph_charge_cents(cert)
 
@@ -294,6 +295,8 @@ def serialize_request(r, metadata=None):
         "qrphClaim": qrph_claim,
         # Amount the parishioner pays now: PayPal charges the full fee; QR Ph may use the demo charge.
         "amountDue": amount_due_cents(r) / 100,
+        # True while PayPal charges the defense demo amount instead of the fee.
+        "demoChargeActive": demo_charge_cents() is not None,
 
         "identity": identity,
         "history": histories.get(r.id, []),
@@ -5813,8 +5816,12 @@ def api_review_qrph_claim(request_id):
 
 
 def paypal_charge_cents(cert):
-    # PayPal sandbox uses fake money, so the full published fee is charged.
-    return int(cert.total_fee or 0) * 100
+    """Amount PayPal actually charges. Normally the full fee; during the defense
+    PAYMENT_DEMO_CHARGE_PHP (1-1000) charges that small amount instead, while the
+    screens and receipt keep showing the published fee."""
+    full = int(cert.total_fee or 0) * 100
+    demo = demo_charge_cents()
+    return min(full, demo) if demo and full > 0 else full
 
 
 def _paypal_finish(cert, order, mode, actor):
@@ -5871,7 +5878,10 @@ def api_paypal_order(request_id):
             if order.get("status") == "APPROVED":
                 return _paypal_finish(cert, paypal_payments.capture_order(cert.payment_reference), mode, g.user_email or "USER")
             link = paypal_payments.approve_link(order)
-            if link and order.get("status") in {"CREATED", "PAYER_ACTION_REQUIRED"}:
+            # Reuse an unpaid order only if it is for the amount charged now (the fee or demo charge may have changed).
+            units = order.get("purchase_units") or [{}]
+            same_amount = (units[0].get("amount") or {}).get("value") == paypal_payments.peso_value(paypal_charge_cents(cert))
+            if link and same_amount and order.get("status") in {"CREATED", "PAYER_ACTION_REQUIRED"}:
                 db.session.rollback()
                 return {"approveUrl": link, "orderId": cert.payment_reference, "mode": mode}, 200
         order_id, link = paypal_payments.create_order(

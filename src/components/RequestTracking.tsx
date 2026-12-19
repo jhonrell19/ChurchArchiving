@@ -20,6 +20,7 @@ export type TrackingRequest = {
   paidAt?: string | null
   totalFee?: number | null
   amountDue?: number | null
+  demoChargeActive?: boolean
   qrphClaim?: { amount: number; status: string } | null
   createdAt?: string | null
   updatedAt?: string | null
@@ -260,7 +261,9 @@ export default function RequestTracking({
               paymentFor: `${label} Certificate`,
               paymentForLine2: claimed !== fee
                 ? `Fee ${formatPhp(fee)} · demo charge · IFI-REQ-${String(request.id).padStart(4, '0')}`
-                : `${request.personName ? request.personName + ' · ' : ''}IFI-REQ-${String(request.id).padStart(4, '0')}`,
+                : `${request.personName ? request.personName + ' · ' : ''}IFI-REQ-${String(request.id).padStart(4, '0')}`
+                  // Keep the record honest: PayPal took the small defense demo charge.
+                  + (request.demoChargeActive && (request.paymentMethod || '').startsWith('PAYPAL') ? ' · defense demo charge' : ''),
             }} />
           })()}
           {isSandbox && <p className="mt-2 text-sm font-semibold text-amber-900">

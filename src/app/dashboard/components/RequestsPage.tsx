@@ -7,6 +7,7 @@ import { certificatePaymentLabel, isConfirmedCertificatePayment, isTestCertifica
 import identityConfig from '../../../../config/certificate_identity.json'
 import { confirmReturnedPayment } from '@/lib/paymentReturn'
 import RecordPreviewDialog from '@/components/RecordPreviewDialog'
+import CertificateViewDialog from '@/components/CertificateViewDialog'
 import QrPayDialog from '@/components/QrPayDialog'
 import ApproximateDateInput, { isValidApproximateDate } from '@/components/ApproximateDateInput'
 import { digitsOnly, isValidPastCalendarDate, isValidPersonName, philippineToday, sanitizePersonName } from '@/lib/fieldInput'
@@ -174,6 +175,25 @@ export default function RequestsPage() {
   const [manualQrph, setManualQrph] = useState(false)
   const [paypal, setPaypal] = useState<{ available: boolean; mode: 'sandbox' | 'live' | null }>({ available: false, mode: null })
   const [paypalBusyId, setPaypalBusyId] = useState<number | null>(null)
+  // View-only copy of a released certificate (watermarked image, no download).
+  const [certificateView, setCertificateView] = useState<{ image: string; label: string } | null>(null)
+  const [certificateViewBusyId, setCertificateViewBusyId] = useState<number | null>(null)
+  const viewReleasedCertificate = async (requestId: number, label: string) => {
+    if (certificateViewBusyId !== null) return
+    setCertificateViewBusyId(requestId)
+    try {
+      const res = await fetch(`/api/backend/api/requests/${requestId}/certificate-view`, { cache: 'no-store' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || typeof data.image !== 'string' || !data.image.startsWith('data:image/png;base64,')) {
+        toast.error(data.error || 'Your certificate could not be shown right now.'); return
+      }
+      setCertificateView({ image: data.image, label })
+    } catch {
+      toast.error('Unable to reach the parish system.')
+    } finally {
+      setCertificateViewBusyId(null)
+    }
+  }
   useEffect(() => {
     const params = new URLSearchParams(location.search)
     const id = params.get('requestId')
@@ -1306,6 +1326,15 @@ if (
                             Cancel Request
                           </button>
                         )}
+                        {req.status === 'Released' && (
+                          <button type="button"
+                            disabled={certificateViewBusyId !== null}
+                            onClick={() => void viewReleasedCertificate(req.id, `${String(req.sacramentType || 'certificate').toLowerCase()} certificate`)}
+                            className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[var(--color-wine)] px-4 py-2 font-display text-[13px] font-semibold text-white hover:bg-[var(--color-wine-dark)] disabled:opacity-60">
+                            <i className="ti ti-eye text-[16px]" aria-hidden="true" />
+                            {certificateViewBusyId === req.id ? 'Opening…' : 'View my certificate'}
+                          </button>
+                        )}
                         {['Cancelled', 'Rejected', 'Released'].includes(req.status) && (
                           <button type="button"
                             onClick={() => void performRequestAction(req.id, 'hide')}
@@ -1391,6 +1420,9 @@ if (
             toast.success('Payment reference sent. The parish office will confirm it, usually within one office day.')
             await loadRequests()
           }} />
+      )}
+      {certificateView && (
+        <CertificateViewDialog image={certificateView.image} label={certificateView.label} onClose={() => setCertificateView(null)} />
       )}
       {previewOpen && recordPreview && lookupFresh && (
         <RecordPreviewDialog image={recordPreview} documentLabel={activeType + ' certificate'}

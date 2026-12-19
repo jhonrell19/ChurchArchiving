@@ -5846,6 +5846,34 @@ def _paypal_finish(cert, order, mode, actor):
             "paymentMethod": cert.payment_method, "paymentReference": cert.payment_reference}, 200
 
 
+@app.route("/api/requests/<int:request_id>/certificate-view", methods=["GET"])
+def api_released_certificate_view(request_id):
+    """After pickup, the parishioner may view their certificate again: a
+    watermarked, reduced-size image for viewing only (no PDF, no download)."""
+    denied = require_roles("USER")
+    if denied:
+        return denied
+    cert = db.session.get(CertificateRequest, request_id)
+    if not cert or cert.requester_user_id != current_user_id():
+        return {"error": "Request not found."}, 404
+    if cert.status != "Released":
+        return {"error": "You can view your certificate after you pick it up at the parish office."}, 409
+    document = db.session.get(Document, cert.matched_document_id) if cert.matched_document_id else None
+    if not document or not document.active:
+        return {"error": "The parish record for this certificate is not available for viewing. Please ask the parish office."}, 404
+    try:
+        png = official_preview_png(document)
+    except Exception:
+        app.logger.exception("Certificate view failed for request %s", request_id)
+        return {"error": "The certificate could not be shown right now."}, 503
+    db.session.add(AuditLog(user=g.user_email or "USER", action=f"Released certificate viewed for request #{request_id}",
+                            document_id=document.id))
+    db.session.commit()
+    response = jsonify({"image": "data:image/png;base64," + base64.b64encode(png).decode("ascii")})
+    response.headers["Cache-Control"] = "private, no-store, max-age=0"
+    return response, 200
+
+
 @app.route("/api/requests/<int:request_id>/paypal-order", methods=["POST"])
 def api_paypal_order(request_id):
     denied = require_roles("USER")

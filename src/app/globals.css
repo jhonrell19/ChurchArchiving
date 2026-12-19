@@ -108,7 +108,12 @@
 /* Request tracker: the current step gently pulses, like a delivery app. */
 @keyframes tracker-pulse { 0%,100% { box-shadow:0 0 0 0 rgba(120,54,69,.35) } 50% { box-shadow:0 0 0 8px rgba(120,54,69,0) } }
 .tracker-current { animation: tracker-pulse 2s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } .reveal {opacity:1;transform:none} .animate-fade-up,.animate-fade-down,.animate-pulse-cross,.tracker-current {animation:none} }
+/* Staff request side panel slides in from the right. */
+@keyframes request-panel-in { from { transform: translateX(100%) } to { transform: none } }
+@keyframes request-backdrop-in { from { opacity: 0 } to { opacity: 1 } }
+.request-panel { animation: request-panel-in .25s ease-out; }
+.request-panel-backdrop { animation: request-backdrop-in .25s ease-out; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior:auto; } .reveal {opacity:1;transform:none} .animate-fade-up,.animate-fade-down,.animate-pulse-cross,.tracker-current,.request-panel,.request-panel-backdrop {animation:none} }
 
 
 @theme {

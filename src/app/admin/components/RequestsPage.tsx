@@ -16,6 +16,7 @@ import ReleaseRecordSummary, {
 import { useEffect, useRef, useState } from 'react'
 import { CERT_ICONS } from '../data/ui'
 import PickupQueue from './PickupQueue'
+import RequestSidePanel from './RequestSidePanel'
 
 type ReqStatus = 'All' | 'Pending' | 'Approved' | 'Rejected' | 'Ready' | 'Released'
 
@@ -563,12 +564,16 @@ export default function RequestsPage({ readOnly = false }: Props) {
                   type="button"
                   className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
                   onClick={() => {
-                    setExpandedRequestId(current => current === item.id ? null : item.id)
-                    setActiveStep(null)
+                    // Open the request in the side panel with the step that is due now already open.
+                    const due: RequestWorkflowStep | null = item.status === 'Pending' ? 'verify'
+                      : item.status === 'Approved' ? 'prepare' : item.status === 'Ready' ? 'release' : null
+                    setSearchTerms(prev => ({ ...prev, [item.id]: prev[item.id] ?? item.personName }))
+                    setExpandedRequestId(item.id)
+                    setActiveStep(due ? { requestId: item.id, step: due } : null)
                   }}
+                  aria-haspopup="dialog"
                   aria-expanded={expandedRequestId === item.id}
-                  aria-controls={`staff-request-content-${item.id}`}
-                  aria-label={`${expandedRequestId === item.id ? 'Collapse' : 'Expand'} request from ${item.requesterName || 'unknown requester'}, IFI-REQ-${String(item.id).padStart(4, '0')}`}
+                  aria-label={`Open request from ${item.requesterName || 'unknown requester'}, IFI-REQ-${String(item.id).padStart(4, '0')}`}
                 >
                   <span className="flex items-center gap-3 min-w-0">
                     <span
@@ -609,13 +614,18 @@ export default function RequestsPage({ readOnly = false }: Props) {
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2 text-sm font-semibold text-slate-700">
-                    <span className="hidden sm:inline">{expandedRequestId === item.id ? 'Hide request' : 'View request'}</span>
-                    <i aria-hidden="true" className={`ti ${expandedRequestId === item.id ? 'ti-chevron-up' : 'ti-chevron-down'} text-xl`} />
+                    <span className="hidden sm:inline">Open request</span>
+                    <i aria-hidden="true" className="ti ti-chevron-right text-xl" />
                   </span>
                 </button>
 
                 {expandedRequestId === item.id && (
-                <div id={`staff-request-content-${item.id}`} className="border-t border-slate-100 px-5 py-5 bg-slate-50/60 space-y-4">
+                <RequestSidePanel
+                  title={item.requesterName || 'Requester unavailable'}
+                  subtitle={`IFI-REQ-${String(item.id).padStart(4, '0')} · ${toDisplayType(item.sacramentType)} · ${item.status}`}
+                  onClose={() => { setExpandedRequestId(null); setActiveStep(null); void loadRequests() }}
+                >
+                <div id={`staff-request-content-${item.id}`} className="space-y-4">
                   {/* Opening the requester row reveals both information tables and the four workflow buttons together. */}
                   <section
                     id={`staff-request-details-${item.id}`}
@@ -967,6 +977,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
                       </section>
                     )}
                 </div>
+                </RequestSidePanel>
                 )}
               </div>
             )

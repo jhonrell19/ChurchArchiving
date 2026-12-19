@@ -159,6 +159,8 @@ export default function RequestTracking({
   const paymentType = method === 'CASH' ? 'Cash recorded by staff'
     : reconciledTest ? 'Old PayMongo sandbox test — excluded from payments'
     : method === 'PAYPAL_SANDBOX' ? 'PayPal sandbox payment, verified automatically (test, no real money)'
+    : method === 'PAYPAL_SANDBOX_PENDING' ? 'PayPal sandbox checkout started (test, no real money)'
+    : method === 'PAYPAL_LIVE_PENDING' ? 'PayPal checkout started'
     : isSandbox ? 'PayMongo sandbox / demonstration'
       : method === 'PAYMONGO_LIVE' ? 'PayMongo verified online'
       : method === 'QRPH_VERIFIED' ? 'QR Ph transfer confirmed by Staff'

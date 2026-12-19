@@ -245,6 +245,17 @@ def qrph_charge_cents(cert):
     return min(full, demo) if demo and full > 0 else full
 
 
+def amount_due_cents(cert):
+    """What the parishioner pays online now: PayPal takes the full fee; QR Ph may use the demo charge."""
+    try:
+        import paypal_payments as paypal
+    except ImportError:  # module unavailable means PayPal cannot be configured
+        return qrph_charge_cents(cert)
+    if paypal.paypal_configured():
+        return int(cert.total_fee or 0) * 100
+    return qrph_charge_cents(cert)
+
+
 def serialize_request(r, metadata=None):
     identities, histories = metadata if metadata is not None else request_metadata([r.id])
     matched_document = None
@@ -281,8 +292,8 @@ def serialize_request(r, metadata=None):
     return {
 
         "qrphClaim": qrph_claim,
-        # Amount the parishioner pays now by QR Ph (the demo charge when set).
-        "amountDue": qrph_charge_cents(r) / 100,
+        # Amount the parishioner pays now: PayPal charges the full fee; QR Ph may use the demo charge.
+        "amountDue": amount_due_cents(r) / 100,
 
         "identity": identity,
         "history": histories.get(r.id, []),

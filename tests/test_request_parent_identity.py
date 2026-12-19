@@ -39,6 +39,7 @@ class RequestIdentityTests(unittest.TestCase):
         scope.setdefault("os", __import__("os"))
         load_function('demo_charge_cents', scope)
         load_function('qrph_charge_cents', scope)
+        load_function('amount_due_cents', scope)
         load_function('serialize_request', scope)
         # The scoped list endpoint now uses a side-effect-free optional cutoff.
         # Keep the existing SQLite request integration test exercising it.

@@ -122,3 +122,16 @@ def test_demo_charge_applies_to_paypal_but_screens_show_fee():
     assert "demo_charge_cents()" in server[start:start + 600]
     start = server.index("def amount_due_cents(cert):")
     assert "int(cert.total_fee or 0) * 100" in server[start:start + 600]
+
+
+def test_released_certificate_is_view_only():
+    server = (ROOT / "church_backend/server.py").read_text(encoding="utf-8")
+    start = server.index('@app.route("/api/requests/<int:request_id>/certificate-view"')
+    route = server[start:start + 2000]
+    assert 'require_roles("USER")' in route and 'cert.status != "Released"' in route
+    assert "cert.requester_user_id != current_user_id()" in route
+    assert "official_preview_png(document)" in route and "no-store" in route
+    proxy = (ROOT / "src/app/api/backend/[...path]/route.ts").read_text(encoding="utf-8")
+    assert "certificate-view$/.test(path)) return m === 'GET' && role === 'USER'" in proxy
+    dialog = (ROOT / "src/components/CertificateViewDialog.tsx").read_text(encoding="utf-8")
+    assert "draggable={false}" in dialog and "onContextMenu" in dialog and "download" not in dialog.split("*/", 1)[1]

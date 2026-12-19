@@ -105,6 +105,8 @@ if (
   if (path === 'api/youtube/config' || path === 'api/youtube/lookup') return m === 'GET' && role === 'ADMIN'
   // PayPal: the parishioner starts and finishes their own order; Flask checks PayPal's answer.
   if (/^api\/requests\/\d+\/paypal-(order|capture)$/.test(path)) return m === 'POST' && role === 'USER'
+  // A parishioner may view (not download) their own certificate after pickup.
+  if (/^api\/requests\/\d+\/certificate-view$/.test(path)) return m === 'GET' && role === 'USER'
   if (/^api\/requests\/\d+\/qrph-claim$/.test(path)) return m === 'POST' && role === 'USER'
   if (/^api\/requests\/\d+\/qrph-review$/.test(path)) return m === 'POST' && ['STAFF'].includes(role)
 

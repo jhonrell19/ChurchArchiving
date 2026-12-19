@@ -281,8 +281,8 @@ def serialize_request(r, metadata=None):
     return {
 
         "qrphClaim": qrph_claim,
-        # Amount the parishioner pays now by QR Ph (the demo charge when set).
-        "amountDue": qrph_charge_cents(r) / 100,
+        # Amount the parishioner pays now: PayPal charges the full fee; QR Ph may use the demo charge.
+        "amountDue": (paypal_charge_cents(r) if paypal_payments.paypal_configured() else qrph_charge_cents(r)) / 100,
 
         "identity": identity,
         "history": histories.get(r.id, []),

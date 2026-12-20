@@ -2,6 +2,33 @@
 
 import { useEffect, useState } from 'react'
 type Notice = {id:number;title:string;body:string;date?:string|null;starts?:string|null;ends?:string|null;category?:string|null;media?:{id:string;type:'image'|'video';url:string}[]}
+function prettyDate(value?:string|null){
+  if(!value||!/^\d{4}-\d{2}-\d{2}/.test(value))return value||''
+  const [y,m,d]=value.slice(0,10).split('-').map(Number)
+  return new Date(Date.UTC(y,m-1,d)).toLocaleDateString('en-PH',{month:'long',day:'numeric',year:'numeric',timeZone:'UTC'})
+}
+// One tidy card per announcement: picture, date, title and a short preview; the full text opens on request.
+function NoticeCard({notice}:{notice:Notice}){
+  const [open,setOpen]=useState(false)
+  const body=(notice.body||'').replace(/\n{3,}/g,'\n\n').trim()
+  const long=body.length>180||body.split('\n').length>3
+  const media=notice.media?.[0]
+  return <article className="portal-notice-card">
+    {media?.type==='image' && <img src={media.url} alt="" loading="lazy" className="portal-notice-media"/>}
+    {media?.type==='video' && <video src={media.url} controls preload="metadata" className="portal-notice-media"/>}
+    <div className="portal-notice-text">
+      <p className="portal-notice-meta">
+        {notice.date && <span>{prettyDate(notice.date)}</span>}
+        {notice.category && <span className="portal-notice-tag">{notice.category}</span>}
+      </p>
+      <h3>{notice.title}</h3>
+      {body && <p id={'notice-body-'+notice.id} className={open||!long?'portal-notice-body':'portal-notice-body portal-notice-clamp'}>{body}</p>}
+      {long && <button type="button" className="portal-notice-more" aria-expanded={open} aria-controls={'notice-body-'+notice.id}
+        onClick={()=>setOpen(value=>!value)}>{open?'Show less':'Read more'}</button>}
+    </div>
+  </article>
+}
+
 export default function ParishNoticesPreview() {
   const [items,setItems]=useState<Notice[]>([])
   const [loading,setLoading]=useState(true)
@@ -28,12 +55,8 @@ export default function ParishNoticesPreview() {
     {loading?<p role="status">Loading parish announcements…</p>
       :error?<p>Announcements could not be loaded. Check the calendar or contact the parish office.</p>
       :items.filter(n=>!now||((!n.starts||n.starts<=now)&&(!n.ends||n.ends>=now))).length?<div className="portal-notice-list">
-        {items.filter(n=>!now||((!n.starts||n.starts<=now)&&(!n.ends||n.ends>=now))).slice(0,3).map(notice=><article key={notice.id}>
-          <small>{notice.date||notice.category||'Parish announcement'}</small>
-          {notice.media?.[0]?.type==='image' && <img src={notice.media[0].url} alt="" loading="lazy" className="mb-3 mt-2 h-44 w-full rounded-lg object-cover"/>}
-          {notice.media?.[0]?.type==='video' && <video src={notice.media[0].url} controls preload="metadata" className="mb-3 mt-2 h-44 w-full rounded-lg object-cover"/>}
-          <h3>{notice.title}</h3><p>{notice.body}</p>
-        </article>)}
+        {items.filter(n=>!now||((!n.starts||n.starts<=now)&&(!n.ends||n.ends>=now))).slice(0,3).map(notice=>
+          <NoticeCard key={notice.id} notice={notice}/>)}
       </div>:<p>No public announcements have been posted yet. Check the calendar for Homily schedules and events.</p>}
   </section>
 }

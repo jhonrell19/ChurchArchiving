@@ -490,8 +490,17 @@ body {background:var(--paper)}
 .portal-secondary-btn:hover {background:var(--wine-wash)}
 .portal-slide-caption {background:linear-gradient(transparent,rgba(36,18,24,.82))}
 .portal-slide-controls button {border-radius:8px}
-.portal-notice-list article {background:none;border:0;border-left:3px solid var(--wine);border-radius:0;padding:.55rem 0 .55rem 1rem}
-.portal-notice-list article h3 {font-family:var(--font-serif),Georgia,serif;font-weight:600;font-size:1.2rem}
+.portal-notice-list {gap:1rem}
+.portal-notice-list article.portal-notice-card {display:flex;flex-direction:column;padding:0;overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:12px}
+.portal-notice-media {display:block;width:100%;aspect-ratio:16/9;max-height:170px;object-fit:cover;background:#f3eef0}
+.portal-notice-text {padding:.9rem 1.1rem 1rem;border-top:3px solid var(--wine)}
+.portal-notice-meta {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:0 0 .3rem;font-size:.85rem;color:var(--portal-muted)}
+.portal-notice-tag {padding:.1rem .55rem;border-radius:999px;background:var(--wine-wash);color:var(--wine-dark);font-weight:650;font-size:.78rem}
+.portal-notice-list article h3 {font-family:var(--font-serif),Georgia,serif;font-weight:600;font-size:1.2rem;line-height:1.3;margin:0 0 .35rem}
+.portal-notice-list article p.portal-notice-body {margin:0;font-size:.98rem;line-height:1.55;white-space:pre-line}
+.portal-notice-clamp {display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.portal-notice-more {margin-top:.45rem;padding:.35rem 0;font-weight:700;color:var(--wine);text-decoration:underline;text-underline-offset:3px}
+.portal-notice-more:focus-visible {outline:2px solid var(--wine);outline-offset:2px}
 
 .portal-workspace-shell .role-nav :is(button,a):hover {background:var(--wine-wash)}
 .portal-workspace-shell .role-nav :is(button[aria-current="page"],a[aria-current="page"]) {background:var(--wine-tint);color:var(--wine-dark);font-weight:700;box-shadow:inset 3px 0 0 var(--wine)}

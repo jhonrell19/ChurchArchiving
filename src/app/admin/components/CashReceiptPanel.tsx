@@ -69,7 +69,7 @@ export default function CashReceiptPanel({
     }
     const message = cashPaid
       ? 'Reverse this recorded cash payment? A permanent reversal entry will be written; it will not delete the original receipt. Only proceed with an approved correction.'
-      : 'Confirm the authorized parish cashier has physically RECEIVED the full amount and issued this genuine official receipt? A screenshot or PayMongo test transaction is not proof of cash.'
+      : 'Confirm the authorized parish cashier has physically RECEIVED the full amount and issued this genuine official receipt? A screenshot or online test transaction is not proof of cash.'
     if (!(await confirmAction(message))) return
 
     setBusy(true)

@@ -1,4 +1,5 @@
 import {registerWithPolicy,PolicyChanged} from '@/lib/portalConfig'
+import { renderParishEmail } from '@/lib/emailTemplate'
 import { Prisma } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 import { NextResponse } from 'next/server'
@@ -176,9 +177,16 @@ export async function POST(req: Request) {
 
     const mail = await sendTransactionalEmail({
       to: user.email,
-      subject: 'Verify your Smart Parish account',
+      subject: 'Verify your IFI Maragondon parish account',
       // Do not interpolate user-entered names into an email HTML template.
-      html: `<p>Welcome to Smart Parish.</p><p>To verify your email address, use the secure link below:</p><p><a href="${verifyUrl}">Verify email address</a></p><p>This link expires in 24 hours. If you did not register, ignore this message.</p>`,
+      html: renderParishEmail({
+        baseUrl: appBaseUrl(req.url), heading: 'Welcome! Please verify your email address.',
+        paragraphs: ['Thank you for registering with the IFI Maragondon Smart Parish System. Confirm that this email address is yours to finish creating your account.'],
+        steps: ['Press the button below to verify your email.', 'Wait for the parish office to approve your membership.', 'Sign in and request certificates online.'],
+        button: { label: 'Verify email address', url: verifyUrl },
+        note: 'This link expires in 24 hours. If you did not register, you can ignore this email.',
+        reason: 'You are getting this email because this address was used to register on the IFI Maragondon parish website.',
+      }),
     })
 
     return NextResponse.json(

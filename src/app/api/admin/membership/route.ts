@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { renderParishEmail } from '@/lib/emailTemplate'
 import { getCurrentUser } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { isTransactionalEmailConfigured, sendTransactionalEmail } from '@/lib/email'
+import { appBaseUrl, isTransactionalEmailConfigured, sendTransactionalEmail } from '@/lib/email'
 
 import { evidenceEnabled } from '@/lib/membershipEvidence'
 
@@ -109,12 +110,20 @@ export async function POST(req: NextRequest) {
         where:{id},select:{email:true,emailVerified:true},
       })
       if (reviewed?.emailVerified) {
-        const message=decision==='approved'
-          ? 'Your Smart Parish membership was approved. You can now sign in and request certificates.'
-          : 'Your Smart Parish membership application was reviewed and was not approved. Please contact the parish office for the reason and next steps.'
+        const approvedMember=decision==='approved'
         await sendTransactionalEmail({
-          to: reviewed.email,subject:'Smart Parish membership review',
-          html:'<p>'+message+'</p><p>Only use the official Smart Parish website to review your account. Never share OTP codes.</p>',
+          to: reviewed.email,
+          subject: approvedMember ? 'Your IFI Maragondon parish membership was approved' : 'Update on your IFI Maragondon parish membership',
+          html: renderParishEmail({
+            baseUrl: appBaseUrl(),
+            heading: approvedMember ? 'Your membership was approved.' : 'Your membership application was reviewed.',
+            paragraphs: [approvedMember
+              ? 'Welcome to the IFI Maragondon Smart Parish System. You can now sign in and request certificates online.'
+              : 'Your membership application was reviewed and was not approved. Please contact the parish office for the reason and next steps.'],
+            steps: approvedMember ? ['Sign in to the parish website.', 'Open My Requests to request a certificate.', 'Turn on text or email updates in My Account.'] : undefined,
+            button: { label: approvedMember ? 'Sign in' : 'Visit the parish website', url: appBaseUrl() + (approvedMember ? '/login' : '/') },
+            reason: 'You are getting this email because you applied for membership on the IFI Maragondon parish website.',
+          }),
         })
       }
     }

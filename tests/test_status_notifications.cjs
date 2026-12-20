@@ -54,6 +54,11 @@ const prisma = {
     },
   },
 }
+const template = {}
+new Function('require', 'exports', ts.transpileModule(fs.readFileSync('src/lib/emailTemplate.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText)(require, template)
+let lastEmail = null
 const handlers = {}
 const source = fs.readFileSync('src/lib/statusNotifications.ts', 'utf8')
 const code = ts.transpileModule(source, {
@@ -65,10 +70,11 @@ new Function('require', 'exports', code)(name => {
   if (name === '@/lib/email') return {
     appBaseUrl: () => 'https://parish.example.test',
     isTransactionalEmailConfigured: () => true,
-    sendTransactionalEmail: async () => { sentEmail++; return { sent: true } },
+    sendTransactionalEmail: async mail => { sentEmail++; lastEmail = mail; return { sent: true } },
   }
   if (name === 'node:crypto') return crypto
   if (name === '@/lib/membership') return { isActiveMember: s => s === 'approved' }
+  if (name === '@/lib/emailTemplate') return template
   return require(name)
 }, handlers)
 
@@ -104,6 +110,27 @@ async function main() {
     paymentMethod: 'PAYMONGO_TEST_RECONCILED' }
   assert.equal(handlers.deriveEvent('payment', testReconciled).kind, 'payment-test-reconciled')
   assert.match(handlers.deriveEvent('payment', testReconciled).text, /No real funds were received/)
+  // Richer, organization-branded content for SMS and email.
+  const detailed = handlers.deriveEvent('status', { ...approved, personName: 'Juan <b>Dela Cruz</b>',
+    totalFee: 150, status: 'Ready' })
+  assert.match(detailed.text, /^IFI Maragondon Parish: Your Baptismal certificate is ready for pickup\./)
+  assert.match(detailed.text, /Request: IFI-REQ-0042/)
+  assert.match(detailed.text, /Payment: Unpaid - PHP 150\.00/)
+  assert.match(detailed.text, /Next: Bring a valid ID/)
+  const longRemarks = handlers.deriveEvent('status', { ...approved, status: 'Rejected', remarks: 'x'.repeat(900),
+    personName: 'y'.repeat(900), purpose: 'z'.repeat(900) })
+  assert.ok(longRemarks.text.length <= 350, 'stored message must fit VARCHAR(350)')
+  assert.match(longRemarks.text, /IFI-REQ-0042/)
+  const mail = handlers.noticeEmail(detailed.text, { announcement: false, baseUrl: 'https://parish.example.test', firstName: 'Ana' })
+  assert.equal(mail.subject, 'Your Baptismal certificate is ready for pickup – IFI-REQ-0042')
+  assert.match(mail.html, /Hello Ana,/)
+  assert.match(mail.html, /What to do next/)
+  assert.match(mail.html, /https:\/\/parish\.example\.test\/images\/ifi-logo\.png/)
+  assert.match(mail.html, /Juan &lt;b&gt;Dela Cruz&lt;\/b&gt;/, 'names are escaped in email HTML')
+  assert.doesNotMatch(mail.html, /<b>Dela/)
+  // Messages queued before this change still render.
+  assert.match(handlers.noticeEmail('Smart Parish: IFI-REQ-0001 was approved.', { announcement: false, baseUrl: 'https://x.test' }).html,
+    /IFI-REQ-0001 was approved\./)
   assert.equal(handlers.notificationOffice('marriage'), 'main')
   assert.equal(handlers.notificationOffice('baptismal'), 'main')
 

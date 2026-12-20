@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { renderParishEmail } from '@/lib/emailTemplate'
 import bcrypt from 'bcryptjs'
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
@@ -66,8 +67,15 @@ export async function POST(req: NextRequest) {
     const inviteUrl = `${appBaseUrl(req.url)}/reset-password?token=${encodeURIComponent(token)}`
     const mail = await sendTransactionalEmail({
       to: user.email,
-      subject: 'Smart Parish — Church Staff account invitation',
-      html: `<p>A parish supervisor invited this address to be a Church Staff account.</p><p><a href="${inviteUrl}">Set your staff password</a></p><p>The link expires in one hour. After password setup, sign in and enroll an authenticator. If you did not expect this invitation, ignore it and contact the parish office.</p>`,
+      subject: 'IFI Maragondon parish staff account invitation',
+      html: renderParishEmail({
+        baseUrl: appBaseUrl(), heading: 'You were invited to a parish staff account.',
+        paragraphs: ['A parish supervisor invited this address to be a Church Staff account in the IFI Maragondon Smart Parish System.'],
+        steps: ['Set your staff password with the button below.', 'Sign in and set up an authenticator app.'],
+        button: { label: 'Set your staff password', url: inviteUrl },
+        note: 'The link expires in one hour. If you did not expect this invitation, ignore it and contact the parish office.',
+        reason: 'You are getting this email because a parish supervisor entered this address for a staff account.',
+      }),
     })
     if (!mail.sent) throw new Error('email delivery failed')
     mailSent = true

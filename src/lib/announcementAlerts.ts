@@ -6,8 +6,10 @@ import { activeMemberFilter } from '@/lib/membership'
 /** Queue one alert per opted-in parishioner for a currently published announcement.
  * Idempotent: each (announcement, parishioner) pair has a fixed event key. */
 export async function queueAnnouncementAlerts(id: number, actorEmail: string | null) {
-  const [notice] = await prisma.$queryRaw<{ title: string }[]>`
-    SELECT a.title FROM parish_private.announcement a
+  const [notice] = await prisma.$queryRaw<{ title: string; body: string | null; category: string | null;
+    starts: Date | null; ends: Date | null }[]>`
+    SELECT a.title, a.body, a.category, s.starts_at AS starts, s.ends_at AS ends
+    FROM parish_private.announcement a
     JOIN parish_private.announcement_slide s ON s.announcement_id=a.id
     WHERE a.id=${id} AND a.active=TRUE
       AND s.starts_at <= (now() AT TIME ZONE 'Asia/Manila')::date
@@ -15,8 +17,7 @@ export async function queueAnnouncementAlerts(id: number, actorEmail: string | n
   `
   if (!notice) return null
   let last = 0, queued = 0, eligible = 0
-  const message = 'Smart Parish: New parish announcement "' + notice.title.slice(0, 95) +
-    '". Sign in and check the parish calendar for details.'
+  const message = announcementMessage(notice)
   for (let round = 0; round < 20; round++) {
     const subscribers = await prisma.notificationPreference.findMany({
       where: {
@@ -104,4 +105,26 @@ export function catchUpAnnouncementAlerts(now = Date.now()) {
       console.warn('Announcement alert catch-up skipped.')
     }
   })()
+}
+
+const day = (value: Date | null) => value
+  ? new Date(value).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+  : ''
+/** Same text for SMS and email (the email shows each "Label: value" line as a row). Max 350 characters. */
+export function announcementMessage(notice: { title: string; body?: string | null; category?: string | null;
+  starts?: Date | null; ends?: Date | null }) {
+  const short = (value: string | null | undefined, size: number) => {
+    const text = (value || '').replace(/\s+/g, ' ').trim()
+    return text.length > size ? text.slice(0, size - 3).trimEnd() + '...' : text
+  }
+  const from = day(notice.starts ?? null), to = day(notice.ends ?? null)
+  const rows: [string, string][] = [
+    ['Category', short(notice.category, 30)],
+    ['Posted until', to && to !== from ? to : from],
+    ['Details', short(notice.body, 140)],
+  ]
+  const lines = ['IFI Maragondon Parish: New parish announcement: "' + short(notice.title, 90) + '"',
+    ...rows.filter(([, v]) => v).map(([k, v]) => k + ': ' + v),
+    'Next: Sign in to the parish website to see the full announcement and calendar.']
+  return lines.join('\n').slice(0, 350)
 }

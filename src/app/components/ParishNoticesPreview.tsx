@@ -11,11 +11,9 @@ function prettyDate(value?:string|null){
 function NoticeCard({notice}:{notice:Notice}){
   const [open,setOpen]=useState(false)
   const body=(notice.body||'').replace(/\n{3,}/g,'\n\n').trim()
-  const long=body.length>180||body.split('\n').length>3
-  const media=notice.media?.[0]
+  const long=body.length>120||body.split('\n').length>2
+  // Pictures and videos play in the slideshow above, so the list stays text-only.
   return <article className="portal-notice-card">
-    {media?.type==='image' && <img src={media.url} alt="" loading="lazy" className="portal-notice-media"/>}
-    {media?.type==='video' && <video src={media.url} controls preload="metadata" className="portal-notice-media"/>}
     <div className="portal-notice-text">
       <p className="portal-notice-meta">
         {notice.date && <span>{prettyDate(notice.date)}</span>}
@@ -34,6 +32,7 @@ export default function ParishNoticesPreview() {
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState(false)
   const [now,setNow]=useState('')
+  const [showAll,setShowAll]=useState(false)
   useEffect(()=>{
     const update=()=>setNow(new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()))
     update();const t=window.setInterval(update,60000);return ()=>window.clearInterval(t)
@@ -47,6 +46,8 @@ export default function ParishNoticesPreview() {
       .finally(()=>{if(!controller.signal.aborted)setLoading(false)})
     return ()=>controller.abort()
   },[])
+  // Only announcements that are posted for today; newest first (the API already sorts them).
+  const current=items.filter(n=>!now||((!n.starts||n.starts<=now)&&(!n.ends||n.ends>=now)))
   return <section id="parish-notices" className="portal-notices" aria-labelledby="portal-notices-heading">
     <div className="portal-section-heading">
       <div><p className="portal-eyebrow">Stay informed</p><h2 id="portal-notices-heading">Parish announcements</h2></div>
@@ -54,9 +55,10 @@ export default function ParishNoticesPreview() {
     </div>
     {loading?<p role="status">Loading parish announcements…</p>
       :error?<p>Announcements could not be loaded. Check the calendar or contact the parish office.</p>
-      :items.filter(n=>!now||((!n.starts||n.starts<=now)&&(!n.ends||n.ends>=now))).length?<div className="portal-notice-list">
-        {items.filter(n=>!now||((!n.starts||n.starts<=now)&&(!n.ends||n.ends>=now))).slice(0,3).map(notice=>
-          <NoticeCard key={notice.id} notice={notice}/>)}
+      :current.length?<div className="portal-notice-list">
+        {(showAll?current:current.slice(0,3)).map(notice=><NoticeCard key={notice.id} notice={notice}/>)}
+        {current.length>3 && <button type="button" className="portal-notice-more" aria-expanded={showAll}
+          onClick={()=>setShowAll(value=>!value)}>{showAll?'Show fewer announcements':'Show all '+current.length+' announcements'}</button>}
       </div>:<p>No public announcements have been posted yet. Check the calendar for Homily schedules and events.</p>}
   </section>
 }

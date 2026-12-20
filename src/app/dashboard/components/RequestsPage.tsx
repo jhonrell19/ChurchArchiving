@@ -954,8 +954,7 @@ if (
                         : e.target.value,
                     }))}/>}
                 </label>)}
-                <label><input type="checkbox" checked={unredacted} onChange={e=>{setUnredacted(e.target.checked);setProof(null)}}/> Request an unredacted copy</label>
-                {unredacted && <label>Valid ID or authorization document (up to 3 MB)<input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={e=>setProof(e.target.files?.[0]||null)}/></label>}
+                {/* Unredacted copies are no longer offered online; every request is for the standard copy. */}
                 <p className="sm:col-span-2 text-sm text-slate-600">
                   No extra email code is needed. Parish staff will verify the matching record before processing your request.
                 </p>

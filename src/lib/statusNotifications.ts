@@ -32,6 +32,9 @@ export function deriveEvent(action: NotificationAction, req: NotificationSnapsho
       return { kind: 'approved', text: 'Smart Parish: ' + code + ' was approved by staff. Log in for payment and preparation details.' }
     if (req.status === 'Rejected')
       return { kind: 'rejected', text: 'Smart Parish: ' + code + ' needs your attention. Log in to review the request decision.' }
+    // Staff mark the stamped certificate ready from the request panel (status step).
+    if (req.status === 'Ready')
+      return { kind: 'ready', text: 'Smart Parish: ' + code + ' is ready for pickup at the parish office. Bring a valid ID. Log in for payment details.' }
     if (req.status === 'Released')
       return { kind: 'released', text: 'Smart Parish: ' + code + ' was released at the parish office. The signed, dry-sealed paper is your official copy.' }
   }

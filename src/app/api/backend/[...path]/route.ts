@@ -322,7 +322,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
         (path === 'api/requests' && method === 'POST') ? 'submitted' :
         (/^api\/requests\/\d+\/status$/.test(path) && method === 'PATCH') ? 'status' :
         (/^api\/requests\/\d+\/release-document$/.test(path) && method === 'POST') ? 'ready' :
-        (/^api\/requests\/\d+\/(cash-receipt|reconcile-test-payment|qrph-review)$/.test(path) && method === 'POST') ? 'payment' :
+        (/^api\/requests\/\d+\/(cash-receipt|reconcile-test-payment|qrph-review|paypal-capture|paypal-order)$/.test(path) && method === 'POST') ? 'payment' :
         (/^api\/requests\/\d+\/cancel$/.test(path) && method === 'POST') ? 'cancelled' :
         null
       if (eventAction) {

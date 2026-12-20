@@ -196,7 +196,8 @@ export default function RequestsPage({ readOnly = false }: Props) {
       if (revision !== serial.current) return
       setLoadError(true)
       console.warn('Load requests error:', err)
-      setRequests([])
+      // Keep what staff already see; the alert offers "Try again".
+      setRequests(current => current)
     } finally {
       if (revision === serial.current) setLoading(false)
     }
@@ -537,7 +538,9 @@ export default function RequestsPage({ readOnly = false }: Props) {
       </nav>
       {loadError && <p role="alert">Could not load requests. <button onClick={loadRequests}>Try again</button></p>}
       <div className="space-y-3">
-        {loading ? (
+        {/* Only the first load shows a placeholder. Later refreshes (after each step)
+            update the list in place, so the open request panel stays open and smooth. */}
+        {loading && requests.length === 0 ? (
           <EmptyCard icon="ti-loader-2 animate-spin" title="Loading requests..." />
         ) : filtered.length === 0 ? (
           <EmptyCard icon="ti-inbox" title="No requests found" />

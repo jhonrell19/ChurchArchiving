@@ -20,12 +20,12 @@ export default function NotificationOutboxControl() {
       setAutoSend(data.autoSend === true)
       setSmsConfigured(data.smsConfigured === true)
       setEmailConfigured(data.emailConfigured === true)
-    } catch { setNote('Notification outbox is not ready. Database migration may be missing.') }
+    } catch { setNote('SMS and email updates are not available right now.') }
   }, [])
   useEffect(() => { void refresh() }, [refresh])
   if (!enabled) return (
     <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-      {note || 'Automatic SMS/email updates are disabled. Administrator must apply the notification database migrations and configure the private Render notification settings before enabling delivery.'}
+      {note || 'Automatic SMS and email updates are turned off. Ask the Administrator to turn them on.'}
     </p>
   )
   const send = async () => {
@@ -51,8 +51,8 @@ export default function NotificationOutboxControl() {
           <p className="mt-1 text-sm text-emerald-900">{pending} queued request update(s) for this office.</p>
           <p className="mt-1 text-sm font-medium text-emerald-950">
             {autoSend
-              ? 'Automatic dispatch is on. Status, approved payment and release updates are queued after a successful server change.'
-              : 'Automatic dispatch is off. Staff must send queued updates until Render is configured.'}
+              ? 'Automatic sending is on. Updates go out as soon as staff save a change.'
+              : 'Automatic sending is off. Use “Send queued updates” to send them.'}
           </p>
           <p className="mt-1 text-xs text-emerald-900">
             textbee SMS: {smsConfigured ? 'configured' : 'not configured'} · Email: {emailConfigured ? 'configured' : 'not configured'}

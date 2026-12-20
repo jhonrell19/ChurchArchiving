@@ -48,7 +48,7 @@ export default function RecycleBinPage({ scope }: RecycleBinPageProps) {
       setDocuments(data.documents || [])
     } catch (err) {
       console.warn('Recycle bin load error:', err)
-      toast.error('Cannot load recycle bin. The parish backend service is unavailable.')
+      toast.error('Cannot load recycle bin. The parish records service is unavailable. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -81,7 +81,7 @@ export default function RecycleBinPage({ scope }: RecycleBinPageProps) {
       await loadDeletedDocuments()
     } catch (err) {
       console.warn('Restore document error:', err)
-      toast.error('Failed to restore document. The parish backend service is unavailable.')
+      toast.error('Failed to restore document. The parish records service is unavailable. Please try again.')
     }
   }
 

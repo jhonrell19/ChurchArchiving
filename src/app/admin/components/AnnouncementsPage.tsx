@@ -223,7 +223,7 @@ export default function AnnouncementsPage(){
               <input id="notice-photo-seconds" type="number" min={5} max={30} value={photoSeconds}
                 className={fieldClass} onChange={e=>setPhotoSeconds(Number(e.target.value))}/>
             </label>
-          </div>:<p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">{loading ? 'Checking media storage…' : 'Media requires private Supabase Storage on the ifimarag web service. You can still publish text.'}</p>}
+          </div>:<p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm">{loading ? 'Checking media storage…' : 'Photo and video uploads are not available right now. You can still publish text.'}</p>}
           <p className="text-sm text-slate-600">JPG, PNG or WebP up to 5 MB each. MP4 up to 18 MB and 30 seconds. Up to four photos and one clip per announcement.</p>
           <p className="text-sm text-slate-600">Publication dates use Philippine time. The event appears on its event date in the calendar, or throughout the publication period if no event date is entered. No calendar notice remains visible after expiry.</p>
           <button className="portal-primary-btn" type="submit" disabled={busy}>

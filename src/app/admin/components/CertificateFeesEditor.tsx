@@ -135,9 +135,7 @@ export default function CertificateFeesEditor() {
         requests only. Existing payment amounts are preserved.
       </p>
       <p className="-mt-3 mb-5 text-sm text-slate-600">
-        PayMongo minimums: QR Ph In-Store payments start at ₱1; PayMongo online checkout (cards, e-wallets) needs at
-        least ₱100 per payment. For the defense, set <code>PAYMENT_DEMO_CHARGE_PHP=1</code> on the records server to
-        charge ₱1 by QR Ph while these full fees stay on every request and receipt.
+        Parishioners pay these fees online with PayPal (account or card) or in cash at the parish office.
       </p>
 
       {loading && (

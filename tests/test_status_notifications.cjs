@@ -204,3 +204,12 @@ async function main() {
   console.log('PASS idempotency, staff/payment events, opt-in, verified phone, office separation, provider acceptance vs delivery')
 }
 main().catch(e => { console.error(e); process.exitCode = 1 })
+
+// Ready (from the staff status step) and PayPal payments also notify the parishioner.
+{
+  const fs = require('node:fs')
+  const lib = fs.readFileSync(require('node:path').join(__dirname, '..', 'src/lib/statusNotifications.ts'), 'utf8')
+  const proxy = fs.readFileSync(require('node:path').join(__dirname, '..', 'src/app/api/backend/[...path]/route.ts'), 'utf8')
+  require('node:assert/strict').match(lib, /if \(req\.status === 'Ready'\)\s*return \{ kind: 'ready'/)
+  require('node:assert/strict').match(proxy, /qrph-review\|paypal-capture\|paypal-order\)\$/)
+}

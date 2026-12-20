@@ -1,4 +1,5 @@
 import { supervisorProvisioned } from '@/lib/staffProvisioning'
+import { renderParishEmail } from '@/lib/emailTemplate'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { authEmailAllowed } from '@/lib/authEmailLimit'
@@ -34,8 +35,14 @@ export async function POST(req: Request) {
     const verifyUrl = `${appBaseUrl(req.url)}/verify-email?token=${encodeURIComponent(token)}`
     const mail = await sendTransactionalEmail({
       to: user.email,
-      subject: 'Verify your Smart Parish account',
-      html: `<p>Please verify your Smart Parish account:</p><p><a href="${verifyUrl}">Verify email address</a></p><p>This link expires in 24 hours.</p>`,
+      subject: 'Verify your IFI Maragondon parish account',
+      html: renderParishEmail({
+        baseUrl: appBaseUrl(req.url), heading: 'Please verify your email address.',
+        paragraphs: ['You asked for a new verification link for your IFI Maragondon Smart Parish account.'],
+        button: { label: 'Verify email address', url: verifyUrl },
+        note: 'This link expires in 24 hours. If you did not ask for it, you can ignore this email.',
+        reason: 'You are getting this email because a verification link was requested for this address on the IFI Maragondon parish website.',
+      }),
     })
 
     if (!mail.sent) return NextResponse.json({ message: 'The email service could not confirm sending your verification link. Contact the parish administrator if this continues.' }, { status: 503 })

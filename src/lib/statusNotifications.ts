@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { prisma } from '@/lib/prisma'
 import { appBaseUrl, isTransactionalEmailConfigured, sendTransactionalEmail } from '@/lib/email'
 import { isActiveMember } from '@/lib/membership'
+import { renderParishEmail } from '@/lib/emailTemplate'
 
 /** Snapshot ONLY from a successful authenticated Flask mutation or verified webhook. */
 export type NotificationSnapshot = {
@@ -15,45 +16,142 @@ export type NotificationSnapshot = {
   paymentMethod?: string | null
   paymentReference?: string | null
   generatedFile?: string | null
+  personName?: string | null
+  purpose?: string | null
+  totalFee?: number | string | null
+  remarks?: string | null
 }
 export type NotificationAction = 'submitted' | 'status' | 'ready' | 'payment' | 'cancelled'
 export function notificationFeatureEnabled() {
   return process.env.PARISH_STATUS_NOTIFICATIONS === 'enabled'
 }
+
+/** Every SMS and email starts with this so parishioners know who sent it. */
+export const SENDER_PREFIX = 'IFI Maragondon Parish: '
+// NotificationEvent.message is VARCHAR(350); TextBee splits longer SMS into parts.
+const MESSAGE_LIMIT = 350
+const clip = (value: unknown, size: number) => {
+  const text = typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : ''
+  return text.length > size ? text.slice(0, size - 3).trimEnd() + '...' : text
+}
+function certificateName(type?: string | null) {
+  const clean = clip(type, 30).toLowerCase()
+  if (!clean) return 'certificate'
+  return clean.charAt(0).toUpperCase() + clean.slice(1) + ' certificate'
+}
+function peso(value: unknown) {
+  const amount = Number(value)
+  return Number.isFinite(amount) && amount > 0 ? 'PHP ' + amount.toFixed(2) : ''
+}
+const METHOD_NAMES: Record<string, string> = {
+  PAYPAL_LIVE: 'PayPal', CASH: 'Cash at the parish office',
+  QRPH_VERIFIED: 'QR Ph', PAYMONGO_LIVE: 'Online payment',
+}
+/** One message for both channels: a headline, "Label: value" lines, then "Next:". */
+function compose(headline: string, rows: [string, string][], next?: string, prefix = SENDER_PREFIX) {
+  const kept = rows.filter(([, value]) => value)
+  const build = () => [prefix + headline, ...kept.map(([label, value]) => label + ': ' + value),
+    ...(next ? ['Next: ' + next] : [])].join('\n')
+  // Drop the least important rows (the last ones) until the message fits; keep the request code.
+  while (build().length > MESSAGE_LIMIT && kept.length > 1) kept.pop()
+  return build().slice(0, MESSAGE_LIMIT)
+}
+
 export function deriveEvent(action: NotificationAction, req: NotificationSnapshot) {
   if (!Number.isSafeInteger(req.id) || req.id <= 0) return null
   const code = 'IFI-REQ-' + String(req.id).padStart(4, '0')
+  const cert = certificateName(req.sacramentType)
+  const person = clip(req.personName, 40)
+  const fee = peso(req.totalFee)
+  const paid = req.paymentStatus === 'Paid'
+  const base: [string, string][] = [['Request', code], ['Certificate', cert === 'certificate' ? '' : cert]]
+  const payment = paid ? 'Paid' : (fee ? 'Unpaid - ' + fee : '')
   if (action === 'submitted' && req.status === 'Pending')
-    return { kind: 'submitted', text: 'Smart Parish: ' + code + ' was submitted. Log in to track staff verification and payment.' }
+    return { kind: 'submitted', text: compose('Your ' + cert + ' request was received.',
+      [...base, ['For', person], ['Purpose', clip(req.purpose, 40)]],
+      'Staff will check the parish records. We will message you once it is approved.') }
   if (action === 'cancelled' && req.status === 'Cancelled')
-    return { kind:'cancelled', text:'Smart Parish: '+code+' has been cancelled. Your request history remains available in the portal.' }
+    return { kind: 'cancelled', text: compose('Your ' + cert + ' request was cancelled.', base,
+      'Your request history stays in My Requests. You may send a new request anytime.') }
   if (action === 'status') {
     if (req.status === 'Approved')
-      return { kind: 'approved', text: 'Smart Parish: ' + code + ' was approved by staff. Log in for payment and preparation details.' }
+      return { kind: 'approved', text: compose('Your ' + cert + ' request was approved.',
+        [...base, ['For', person], ['Amount due', paid ? '' : fee], ['Payment', paid ? 'Paid' : '']],
+        paid ? 'Staff will now prepare your certificate. We will message you when it is ready.'
+          : 'Pay online with PayPal in My Requests, or pay in cash at the parish office.') }
     if (req.status === 'Rejected')
-      return { kind: 'rejected', text: 'Smart Parish: ' + code + ' needs your attention. Log in to review the request decision.' }
+      return { kind: 'rejected', text: compose('Your ' + cert + ' request needs your attention.',
+        [...base, ['Staff note', clip(req.remarks, 120)]],
+        'Log in to read the staff note, or visit the parish office for help.') }
     // Staff mark the stamped certificate ready from the request panel (status step).
     if (req.status === 'Ready')
-      return { kind: 'ready', text: 'Smart Parish: ' + code + ' is ready for pickup at the parish office. Bring a valid ID. Log in for payment details.' }
+      return { kind: 'ready', text: compose('Your ' + cert + ' is ready for pickup.',
+        [...base, ['Payment', payment], ['Pickup', 'Parish office, 7PFQ+5G5 Maragondon'],
+          ['Hours', 'Mon-Fri, 8:00 AM-5:00 PM'], ['For', person]],
+        paid ? 'Bring a valid ID when you claim it.'
+          : 'Bring a valid ID and the fee, or pay online in My Requests first.') }
     if (req.status === 'Released')
-      return { kind: 'released', text: 'Smart Parish: ' + code + ' was released at the parish office. The signed, dry-sealed paper is your official copy.' }
+      return { kind: 'released', text: compose('Your ' + cert + ' was released.', [...base, ['For', person]],
+        'The signed, dry-sealed paper is your official copy. You can view a copy anytime in My Requests.') }
   }
   if (action === 'ready' && req.status === 'Ready' && req.generatedFile)
-    return { kind: 'ready', text: 'Smart Parish: ' + code + ' document is prepared. Log in for payment status and official pickup instructions.' }
+    return { kind: 'ready', text: compose('Your ' + cert + ' has been prepared.', [...base, ['Payment', payment]],
+      'Bring a valid ID to the parish office, Mon-Fri, 8:00 AM-5:00 PM.') }
   if (action === 'payment') {
     const method = (req.paymentMethod || '').toUpperCase()
+    const reference = clip(req.paymentReference, 40)
     if (req.paymentStatus === 'Paid' && (method === 'DEMO' || method.startsWith('PAYMONGO_TEST')))
-      return { kind: 'payment-test', text: 'Smart Parish TEST: ' + code + ' simulated payment recorded. NO real funds were collected; this does not permit certificate release.' }
+      return { kind: 'payment-test', text: compose('Simulated payment recorded for ' + code + '.', [],
+        'NO real funds were collected; this does not permit certificate release.', 'IFI Maragondon Parish TEST: ') }
     if (req.paymentStatus === 'Paid' && ['PAYMONGO_LIVE', 'CASH', 'QRPH_VERIFIED', 'PAYPAL_LIVE'].includes(req.paymentMethod || ''))
-      return { kind: 'payment-confirmed', text: 'Smart Parish: Verified payment for ' + code + ' was recorded. Log in to check document and pickup status.' }
+      return { kind: 'payment-confirmed', text: compose('Payment received for your ' + cert + ' request.',
+        [...base, ['Paid with', METHOD_NAMES[req.paymentMethod || ''] || ''], ['Reference', reference]],
+        'Staff will prepare your certificate. We will message you when it is ready for pickup.') }
     if (req.paymentStatus === 'Unpaid' && req.paymentMethod === 'PAYMONGO_TEST_RECONCILED')
-      return { kind: 'payment-test-reconciled', text: 'Smart Parish: A previous TEST-only payment for ' + code + ' was corrected. No real funds were received. Please coordinate authorized payment with the parish office.' }
+      return { kind: 'payment-test-reconciled', text: compose('A previous TEST-only payment for ' + code + ' was corrected.', [],
+        'No real funds were received. Please coordinate authorized payment with the parish office.') }
     if (req.paymentStatus === 'Unpaid' && req.paymentMethod === 'QRPH_REVERSED')
-      return { kind: 'payment-reversed', text: 'Smart Parish: A QR Ph payment record for ' + code + ' was reversed. Contact the parish office for details.' }
+      return { kind: 'payment-reversed', text: compose('A QR Ph payment record for ' + code + ' was reversed.', [],
+        'Contact the parish office for details.') }
     if (req.paymentStatus === 'Unpaid' && req.paymentMethod === 'CASH_REVERSED')
-      return { kind: 'payment-reversed', text: 'Smart Parish: A cash payment record for ' + code + ' was reversed. Contact the parish office for details.' }
+      return { kind: 'payment-reversed', text: compose('A cash payment record for ' + code + ' was reversed.', [],
+        'Contact the parish office for details.') }
   }
   return null
+}
+
+/** Turns a stored notice (the same text as the SMS) into the branded email. */
+export function noticeEmail(message: string, options: { announcement: boolean; baseUrl: string; firstName?: string | null }) {
+  const lines = message.split('\n').map(line => line.trim()).filter(Boolean)
+  const first = lines.shift() || ''
+  const test = /^(IFI Maragondon Parish|Smart Parish) TEST:/.test(first)
+  const heading = (test ? 'TEST: ' : '') + first.replace(/^(IFI Maragondon Parish|Smart Parish)( TEST)?:\s*/, '')
+  const details: [string, string][] = []
+  const steps: string[] = []
+  for (const line of lines) {
+    const match = /^([A-Za-z][A-Za-z ]{0,20}): (.+)$/.exec(line)
+    if (match && match[1] === 'Next') steps.push(match[2])
+    else if (match) details.push([match[1], match[2]])
+    else steps.push(line)
+  }
+  const code = details.find(([label]) => label === 'Request')?.[1]
+  const subject = clip((options.announcement ? 'Parish announcement: ' + heading.replace(/^New parish announcement:?\s*/i, '')
+    : heading.replace(/\.$/, '') + (code ? ' – ' + code : '')), 120)
+  const base = options.baseUrl.replace(/\/$/, '')
+  const html = renderParishEmail({
+    baseUrl: base, preview: heading, greetingName: options.firstName, heading,
+    paragraphs: options.announcement
+      ? ['The parish has posted a new announcement. Here are the details:']
+      : ['Here is the latest update on your certificate request.'],
+    details, steps,
+    button: options.announcement
+      ? { label: 'View parish announcements', url: base + '/' }
+      : { label: 'View my request', url: base + '/dashboard' },
+    reason: options.announcement
+      ? 'You are getting this email because you turned on parish announcement emails. To stop them, update your notification preferences in My Account.'
+      : 'You are getting this email because you requested a certificate through the IFI Maragondon Smart Parish System.',
+  })
+  return { subject, html }
 }
 export function deliveryKey(action: NotificationAction, req: NotificationSnapshot) {
   const event = deriveEvent(action, req)
@@ -116,7 +214,7 @@ async function dispatchChannel(id: number, office: Office, channel: Channel) {
       include: {
         user: {
           select: {
-            email: true, emailVerified: true, role: true, membershipStatus: true,
+            email: true, emailVerified: true, role: true, membershipStatus: true, firstName: true,
             phoneNumber: true,
             phoneVerification: { select: { phoneNumber: true, verifiedAt: true } },
             notificationPreference: { select: { smsUpdates: true, emailUpdates: true, announcementEmail: true, announcementSms: true } },
@@ -162,15 +260,10 @@ async function dispatchChannel(id: number, office: Office, channel: Channel) {
         await prisma.notificationEvent.update({ where: { id }, data: { emailState: 'rejected' } })
         return false
       }
-      const messageHtml = record.message.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      const destination = announcement ? '/' : '/dashboard'
-      const html = '<p>' + messageHtml + '</p><p>For details visit <a href="' +
-        appBaseUrl() + destination + '">Smart Parish</a>. Never share OTP codes.</p>' +
-        (announcement ? '<p>To stop parish announcement emails, update your notification preferences in My Account.</p>' : '')
-      const sent = await sendTransactionalEmail({
-        to: record.user.email,
-        subject: announcement ? 'Smart Parish announcement' : 'Smart Parish request update', html,
+      const mail = noticeEmail(record.message, {
+        announcement, baseUrl: appBaseUrl(), firstName: record.user.firstName,
       })
+      const sent = await sendTransactionalEmail({ to: record.user.email, subject: mail.subject, html: mail.html })
       // Unknown provider failures may be accepted remotely; do not auto-retry.
       await prisma.notificationEvent.update({ where: { id },
         data: { emailState: sent.sent ? 'accepted' : 'uncertain' } })

@@ -1,4 +1,5 @@
 import { supervisorProvisioned } from '@/lib/staffProvisioning'
+import { renderParishEmail } from '@/lib/emailTemplate'
 import { NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { authEmailAllowed } from '@/lib/authEmailLimit'
@@ -34,8 +35,14 @@ export async function POST(req: Request) {
     const resetUrl = `${appBaseUrl(req.url)}/reset-password?token=${encodeURIComponent(token)}`
     const mail = await sendTransactionalEmail({
       to: user.email,
-      subject: 'Reset your Smart Parish password',
-      html: `<p>A password reset was requested for your Smart Parish account.</p><p><a href="${resetUrl}">Reset password</a></p><p>This link expires in 1 hour. If you did not request it, ignore this email.</p>`,
+      subject: 'Reset your IFI Maragondon parish account password',
+      html: renderParishEmail({
+        baseUrl: appBaseUrl(req.url), heading: 'Reset your password',
+        paragraphs: ['We received a request to reset the password of your IFI Maragondon Smart Parish account.'],
+        button: { label: 'Reset password', url: resetUrl },
+        note: 'This link expires in 1 hour. If you did not ask for a reset, ignore this email; your password stays the same.',
+        reason: 'You are getting this email because a password reset was requested for this address on the IFI Maragondon parish website.',
+      }),
     })
 
     return NextResponse.json({

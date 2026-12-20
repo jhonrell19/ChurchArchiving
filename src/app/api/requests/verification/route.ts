@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
+import { renderParishEmail } from '@/lib/emailTemplate'
 import { getCurrentUser } from '@/lib/auth'
-import { sendTransactionalEmail } from '@/lib/email'
+import { appBaseUrl, sendTransactionalEmail } from '@/lib/email'
 
 export async function POST() {
   const user = await getCurrentUser()
@@ -18,8 +19,12 @@ export async function POST() {
     if (!upstream.ok) throw new Error('code service HTTP ' + upstream.status)
     const { code } = await upstream.json()
     if (!/^\d{6}$/.test(code)) throw new Error('invalid delivery response')
-    const mail = await sendTransactionalEmail({to:user.email, subject:'Confirm your certificate request',
-      html:'<p>Your Smart Parish certificate request code is <strong>' + code + '</strong>. It expires in ten minutes.</p>'})
+    const mail = await sendTransactionalEmail({to:user.email, subject:'Your certificate request code: ' + code,
+      html: renderParishEmail({ baseUrl: appBaseUrl(), heading: 'Your certificate request code',
+        paragraphs: ['Enter this code on the parish website to confirm your certificate request.'],
+        details: [['Code', String(code)], ['Expires in', '10 minutes']],
+        note: 'Never share this code with anyone. Parish staff will never ask for it.',
+        reason: 'You are getting this email because a certificate request was started from your IFI Maragondon parish account.' })})
     if (!mail.sent) throw new Error('mail transport unavailable')
     return NextResponse.json({message:'Check your account inbox for the six-digit code.'})
   } catch {

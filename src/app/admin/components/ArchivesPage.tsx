@@ -182,7 +182,7 @@ export default function ArchivesPage({initialTab='baptismal'}:{initialTab?:strin
         }
         const unavailable = [502, 503, 504].includes(res.status)
         throw new Error(unavailable
-          ? `The parish backend could not be reached (HTTP ${res.status}). Check the Flask service in Render.`
+          ? 'The parish records service could not be reached. Please try again in a minute.'
           : `Archive request failed (HTTP ${res.status}).`)
       }
 
@@ -191,7 +191,7 @@ export default function ArchivesPage({initialTab='baptismal'}:{initialTab?:strin
       try {
         data = JSON.parse(responseText)
       } catch {
-        throw new Error('Archive response contained invalid or incomplete JSON. Check Render proxy and Flask logs.')
+        throw new Error('The archive could not be loaded. Please try again.')
       }
       if (!Array.isArray(data.documents)) {
         throw new Error('The backend returned an unexpected archive response.')

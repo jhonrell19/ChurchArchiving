@@ -250,7 +250,7 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
       setMasses(data.masses || [])
     } catch (err) {
       console.warn('Load masses error:', err)
-      toast.error('Cannot load mass records. The parish backend service is unavailable.')
+      toast.error('Cannot load mass records. The parish records service is unavailable. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -569,7 +569,7 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
 
             <div className="md:col-span-3">
               <label htmlFor="mass-video-url" className="mb-1 block text-sm font-semibold text-emerald-950">
-                YouTube Homily video link (recommended for Render Free)
+                YouTube Homily video link
               </label>
               <div className="flex gap-2">
                 <input id="mass-video-url" type="url" value={videoUrl}

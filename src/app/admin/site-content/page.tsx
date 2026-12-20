@@ -11,6 +11,6 @@ export default async function SiteContentPage(){
   const edition=siteEditingEnabled()?await readEdition().catch(()=>null):null
   return <main className="parish-workspace site-editor"><Link href="/admin?page=settings">← Admin settings</Link>
     <h1>Website content management</h1>
-    {edition?<Editor initial={edition.content} initialRevision={edition.revision}/>:<p role="status">Website editing is unavailable. Check the site edition migration and the web service’s PARISH_SITE_EDITOR setting.</p>}
+    {edition?<Editor initial={edition.content} initialRevision={edition.revision}/>:<p role="status">Website editing is not available right now. Contact the system administrator.</p>}
   </main>
 }

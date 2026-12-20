@@ -39,7 +39,7 @@ export default function TranscriptionsPage({ openMass }: { openMass: (id: number
       setTranscriptions(data.transcriptions || [])
     } catch (err) {
       console.warn('Load admin transcriptions error:', err)
-      toast.error('Cannot load transcriptions. The parish backend service is unavailable.')
+      toast.error('Cannot load transcriptions. The parish records service is unavailable. Please try again.')
       setTranscriptions([])
     } finally {
       setLoading(false)

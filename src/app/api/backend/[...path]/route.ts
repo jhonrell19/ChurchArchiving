@@ -377,7 +377,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
     }
     console.error('BACKEND PROXY FETCH ERROR:', error)
     return NextResponse.json(
-      { message: 'The parish backend service is unavailable.' },
+      { message: 'The parish records service is unavailable. Please try again.' },
       { status: 502 }
     )
   }

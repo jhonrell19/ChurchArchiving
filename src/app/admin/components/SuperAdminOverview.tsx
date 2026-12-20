@@ -36,9 +36,9 @@ function MonthlyChart({title,points,loading,available=true,note}:{
 }
 
 export default function SuperAdminOverview({
-  manageStaff, manageWebsite, onOpenMasses, onOpenNotices, onOpenSettings,
+  manageStaff, onOpenMasses, onOpenNotices, onOpenSettings,
 }: {
-  manageStaff: boolean; manageWebsite: boolean; onOpenMasses: () => void;
+  manageStaff: boolean; onOpenMasses: () => void;
   onOpenNotices: () => void; onOpenSettings: () => void;
 }) {
   const [overview,setOverview] = useState<Overview|null>(null)
@@ -88,7 +88,6 @@ export default function SuperAdminOverview({
         <button onClick={onOpenMasses} className="role-action"><span>Manage Homily recordings</span><i className="ti ti-video"/></button>
         <button onClick={onOpenNotices} className="role-action"><span>Post announcements</span><i className="ti ti-bell"/></button>
         <a href="/office-reports" className="role-action"><span>Reports and exports</span><i className="ti ti-chart-bar"/></a>
-        {manageWebsite && <a href="/admin/site-content" className="role-action"><span>Website content management</span><i className="ti ti-world"/></a>}
         <button onClick={onOpenSettings} className="role-action"><span>Parish settings and fees</span><i className="ti ti-settings"/></button>
       </div>
     </section>

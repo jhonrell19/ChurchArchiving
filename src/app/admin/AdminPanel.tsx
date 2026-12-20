@@ -8,8 +8,8 @@ import MassesPage from './components/MassesPage'
 import AnnouncementsPage from './components/AnnouncementsPage'
 import SettingsPage from './components/SettingsPage'
 
-export default function AdminPanel({accountEmail,initialPage="dashboard",managePolicy=false,manageWebsite=false,manageStaff=false,membershipApprovalOn=false}:{
-  accountEmail:string;initialPage?:'settings'|'dashboard';managePolicy?:boolean;manageWebsite?:boolean;manageStaff?:boolean;membershipApprovalOn?:boolean
+export default function AdminPanel({accountEmail,initialPage="dashboard",managePolicy=false,manageStaff=false,membershipApprovalOn=false}:{
+  accountEmail:string;initialPage?:'settings'|'dashboard';managePolicy?:boolean;manageStaff?:boolean;membershipApprovalOn?:boolean
 }) {
   const [page,setPage]=useState<AdminPage>(initialPage)
   const navigate=(next:AdminPage)=>{setPage(next)}
@@ -31,10 +31,10 @@ export default function AdminPanel({accountEmail,initialPage="dashboard",manageP
         </nav>
     </>}>
 
-        {page==='dashboard' && <SuperAdminOverview manageStaff={manageStaff} manageWebsite={manageWebsite}
+        {page==='dashboard' && <SuperAdminOverview manageStaff={manageStaff}
           onOpenMasses={()=>navigate('masses')} onOpenNotices={()=>navigate('announcements')} onOpenSettings={()=>navigate('settings')}/>}
         {page==='masses' && <MassesPage initialTranscript={null}/>}
         {page==='announcements' && <AnnouncementsPage/>}
-        {page==='settings' && <SettingsPage manageWebsite={manageWebsite} managePolicy={managePolicy} accountEmail={accountEmail}/>}
+        {page==='settings' && <SettingsPage managePolicy={managePolicy} accountEmail={accountEmail}/>}
   </WorkspaceShell>
 }

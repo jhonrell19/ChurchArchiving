@@ -161,7 +161,7 @@ def schedules():
         category=body.get('type') or None
         status=body.get('status') or None
         method=body.get('method') or None
-        if (category and category not in allowed) or status not in (None,'Pending','Approved','Ready','Released','Rejected') or method not in (None,'CASH','PAYMONGO_LIVE','PAYMONGO_TEST','QRPH_VERIFIED'):
+        if (category and category not in allowed) or status not in (None,'Pending','Approved','Ready','Released','Rejected') or method not in (None,'CASH','PAYPAL_LIVE','PAYMONGO_LIVE','PAYMONGO_TEST','QRPH_VERIFIED'):
             return {'error':'Invalid report filters.'},400
         db.session.execute(text('''INSERT INTO report_schedule(frequency,format,office,created_by,next_run,category,request_status,payment_method)
             VALUES(:f,:fmt,:office,:uid,(now() AT TIME ZONE 'Asia/Manila')::date,:category,:status,:method)'''),

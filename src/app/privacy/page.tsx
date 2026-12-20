@@ -15,7 +15,7 @@ export default async function PrivacyPage() {
         <h2 className="text-xl font-semibold text-navy-mid">How information is used</h2>
         <p>Information is used for account authentication, email verification, parish-service requests, record matching, service communication, and payment processing where applicable. Staff access is restricted according to their assigned role.</p>
         <h2 className="text-xl font-semibold text-navy-mid">Service providers</h2>
-        <p>Depending on enabled features, the system may use Google for account sign-in, Resend for email delivery, and PayMongo for online payments. These providers process the information required for their respective services.</p>
+        <p>Depending on enabled features, the system may use Google for account sign-in, Resend for email delivery, a parish phone SMS gateway (TextBee) for text updates, PayPal for online payments, YouTube for Homily videos, Groq for Homily transcription, and Google Gemini for reading scanned records. These providers process only the information required for their respective services.</p>
         <h2 className="text-xl font-semibold text-navy-mid">Questions and corrections</h2>
         <p>For questions about information held by the parish, or requests for corrections, contact the parish office directly. Official church records and financial transaction histories may require retention for parish operations.</p>
         <p className="text-sm text-slate-500">The parish should review this notice and its data-retention practices before public production use.</p>

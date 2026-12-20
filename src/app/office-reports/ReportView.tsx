@@ -33,7 +33,7 @@ export default function ReportView({ officeHome, supervisor }: { officeHome: str
   for (const row of rows) categories.set(row.type, (categories.get(row.type) || 0) + (byPayment ? row.collected : row.requests))
   return <main className={'office-page parish-workspace' + (officeHome==='/admin'?' administration-photo':'')}>
     <OfficeHeading title="Certificate activity" home={officeHome}/>
-    <p>Choose the request date or the recorded payment date. Payment totals include cash and verified live PayMongo payments. Entries without a payment date are excluded from the payment-date view.</p>
+    <p>Choose the request date or the recorded payment date. Payment totals include cash and verified PayPal payments. Entries without a payment date are excluded from the payment-date view.</p>
     {/* Filters apply as soon as a value changes; there is no Apply button. */}
     <form className="parish-filters" onSubmit={e => e.preventDefault()} onChange={e => {
       const form = e.currentTarget

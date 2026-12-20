@@ -1,7 +1,6 @@
 import Footer from './components/Footer'
 import ParishCalendar from './components/ParishCalendar'
 import ParishSlideshow from './components/ParishSlideshow'
-import ParishNoticesPreview from './components/ParishNoticesPreview'
 import HomepageAuth from './components/HomepageAuth'
 import { publishedContent } from '@/lib/publishedSiteContent'
 
@@ -19,7 +18,6 @@ export default async function HomePage() {
         <HomepageAuth />
         <div className="portal-home-information">
           <ParishSlideshow />
-          <ParishNoticesPreview />
         </div>
       </div>
 

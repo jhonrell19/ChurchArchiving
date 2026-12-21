@@ -65,13 +65,20 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
     const seconds = await readMediaDuration(chosen, 15000)
     setForm(previous => ({ ...previous, duration: seconds ? formatDuration(seconds) : '' }))
   }
-  const [autoRecording, setAutoRecording] = useState<File | null>(null)
-  const [autoAuthorized, setAutoAuthorized] = useState(false)
-  const [autoPublish, setAutoPublish] = useState(false)
+  // One choice for where the Homily video comes from.
+  const [source, setSource] = useState<'link' | 'file' | 'youtube'>('file')
+  // Transcribe the uploaded file right after saving (kept as a private draft for review).
+  const [autoTranscribe, setAutoTranscribe] = useState(false)
   const [videoUrl, setVideoUrl] = useState('')
   // YouTube Data API: link details and upload to the parish channel.
   const [youtube, setYoutube] = useState({ lookupEnabled: false, uploadEnabled: false })
-  const [uploadToYouTube, setUploadToYouTube] = useState(false)
+  const chooseSource = (next: 'link' | 'file' | 'youtube') => {
+    setSource(next)
+    setVideoUrl('')
+    setYtVideo(null)
+    void chooseMediaFile(null)
+    if (next === 'link') setAutoTranscribe(false)
+  }
   const [ytChecking, setYtChecking] = useState(false)
   const [ytVideo, setYtVideo] = useState<{ title: string; channel: string; thumbnail: string;
     duration: string; privacyStatus: string; playable: boolean } | null>(null)
@@ -287,21 +294,25 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
       formData.append('duration', form.duration)
       formData.append('status', form.status)
 
-      if (file && videoUrl.trim()) {
-        toast.warning('Choose a YouTube link OR a file, not both.')
+      if (source === 'link' && !videoUrl.trim()) {
+        toast.warning('Paste the YouTube link of the Homily.')
         return
       }
-      if (autoRecording && autoRecording.size > 23 * 1024 * 1024) {
-        toast.warning('The recording for automatic transcription must be smaller than 23 MB.')
+      if (source !== 'link' && !file) {
+        toast.warning('Choose the Homily video or audio file.')
         return
       }
-      if (autoRecording && !autoAuthorized) {
-        toast.warning('Tick the authorization box to transcribe the recording automatically.')
+      if (source === 'youtube' && file && !/\.(mp4|mov)$/i.test(file.name)) {
+        toast.warning('Only MP4 or MOV videos can go to YouTube. Choose "Upload a file" for audio.')
         return
       }
-      if (videoUrl.trim()) formData.append('videoUrl', videoUrl.trim())
-      if (file) formData.append('file', file)
-      if (file && uploadToYouTube) formData.append('uploadToYouTube', '1')
+      if (autoTranscribe && file && file.size > 23 * 1024 * 1024) {
+        toast.warning('Automatic transcription needs a file under 23 MB. Untick it and use Prepare transcript later.')
+        return
+      }
+      if (source === 'link') formData.append('videoUrl', videoUrl.trim())
+      if (source !== 'link' && file) formData.append('file', file)
+      if (source === 'youtube') formData.append('uploadToYouTube', '1')
 
       const res = await fetch('/api/backend/api/masses', {
         method: 'POST',
@@ -322,9 +333,9 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
       }
       toast.success('Homily record added successfully.')
       const newId = Number(data?.mass?.id)
-      // Automatic transcription: the separate recording, or the uploaded file when small enough.
-      const forTranscript = autoRecording || (file && file.size <= 23 * 1024 * 1024 ? file : null)
-      const startAuto = Boolean(forTranscript && autoAuthorized && Number.isSafeInteger(newId) && newId > 0)
+      // Automatic transcription uses the uploaded file; the result stays a private draft.
+      const forTranscript = source !== 'link' ? file : null
+      const startAuto = Boolean(forTranscript && autoTranscribe && Number.isSafeInteger(newId) && newId > 0)
 
       setForm({
         title: '',
@@ -338,14 +349,14 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
       setFile(null)
       setVideoUrl('')
       setYtVideo(null)
-      setUploadToYouTube(false)
-      setAutoRecording(null)
+      setSource('file')
+      setAutoTranscribe(false)
       setShowForm(false)
       await loadMasses()
       if (startAuto && forTranscript) {
         setExpanded(newId)
         toast.info('Transcribing the Homily automatically. Keep this page open.')
-        await runTranscription(newId, forTranscript, autoPublish ? 'auto-publish' : 'auto-draft')
+        await runTranscription(newId, forTranscript, 'auto-draft')
       }
     } catch (err) {
       console.warn('Create mass error:', err)
@@ -467,13 +478,12 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
       </div>
 
       <p className="font-body text-slate-700 text-[14px] mb-6">
-        Manage Homily video links and locally reviewed transcription drafts.
+        Add Homilies, then review their AI transcripts before parishioners see them.
       </p>
 
       <p role="status" className="mb-4 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-950">
-        Original-language AI transcription: preserve exactly the speech recognized in Tagalog, English, or both;
-        never translate the homily into English. Choose <strong>Prepare transcript</strong>, run the local assistant,
-        review the generated full transcript against the audio, then save. The summary is separate and editable.
+        Transcripts keep the original language (Tagalog, English or both) and are never translated.
+        Check each AI transcript against the recording before saving; the summary is separate and editable.
       </p>
       {showForm && (
         <form
@@ -545,93 +555,74 @@ export default function MassesPage({ initialTranscript }: { initialTranscript: n
 
             <div>
               <p className="block font-display text-sm tracking-wider text-emerald-950 mb-1">Duration</p>
-              {/* Read from the uploaded file's metadata; there is no manual entry. */}
+              {/* Read from the chosen file or the checked YouTube link; there is no manual entry. */}
               <p className={`${inputCls} bg-slate-50`} aria-live="polite">
-                {form.duration || (file ? 'Reading length from the file…' : 'Detected when you choose a file')}
+                {form.duration || (file ? 'Reading length from the file…' : 'Filled in automatically')}
               </p>
             </div>
 
-            <div>
-              <label className="block font-display text-sm tracking-wider text-emerald-950 mb-1">
-                Status
-              </label>
-              <select
-                name="status"
-                value={form.status}
-                onChange={handleChange}
-                className={`${selectCls} w-full`}
-              >
-                <option value="Pending">Pending</option>
-                <option value="In Progress">In Progress</option>
-                {/* Full transcription is assigned only after staff saves actual speech text. */}
-              </select>
-            </div>
-
-            <div className="md:col-span-3">
-              <label htmlFor="mass-video-url" className="mb-1 block text-sm font-semibold text-emerald-950">
-                YouTube Homily video link
-              </label>
-              <div className="flex gap-2">
-                <input id="mass-video-url" type="url" value={videoUrl}
-                  onChange={event => { setVideoUrl(event.target.value); setYtVideo(null) }}
-                  placeholder="https://www.youtube.com/watch?v=XXXXXXXXXXX"
-                  className="w-full rounded-lg border border-emerald-300 bg-white p-3 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" />
-                {youtube.lookupEnabled && (
-                  <button type="button" onClick={() => void checkYouTubeLink()} disabled={ytChecking}
-                    className="shrink-0 rounded-lg border border-emerald-700 px-3 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-60">
-                    {ytChecking ? 'Checking…' : 'Check video'}
-                  </button>
+            <fieldset className="md:col-span-3 space-y-3 rounded-lg border border-emerald-200 p-3">
+              <legend className="px-1 text-sm font-semibold text-emerald-950">Homily video</legend>
+              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-800">
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="homily-source" checked={source === 'file'} onChange={() => chooseSource('file')} />
+                  Upload a file
+                </label>
+                {youtube.uploadEnabled && (
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name="homily-source" checked={source === 'youtube'} onChange={() => chooseSource('youtube')} />
+                    Upload to the parish YouTube channel
+                  </label>
                 )}
+                <label className="flex items-center gap-2">
+                  <input type="radio" name="homily-source" checked={source === 'link'} onChange={() => chooseSource('link')} />
+                  Paste a YouTube link
+                </label>
               </div>
-              {ytVideo && (
-                <div className="mt-2 flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-2">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- YouTube thumbnail from i.ytimg.com */}
-                  {ytVideo.thumbnail && <img src={ytVideo.thumbnail} alt="" className="h-16 w-28 rounded object-cover" />}
-                  <p className="text-sm text-slate-800"><b>{ytVideo.title}</b><br />{ytVideo.channel} · {ytVideo.duration || 'length unknown'} ·{' '}
-                    <span className={ytVideo.playable ? 'text-emerald-800' : 'text-red-700'}>{ytVideo.privacyStatus}</span></p>
+
+              {source === 'link' ? (
+                <div>
+                  <label htmlFor="mass-video-url" className="sr-only">YouTube Homily video link</label>
+                  <div className="flex gap-2">
+                    <input id="mass-video-url" type="url" value={videoUrl}
+                      onChange={event => { setVideoUrl(event.target.value); setYtVideo(null) }}
+                      placeholder="https://www.youtube.com/watch?v=XXXXXXXXXXX"
+                      className="w-full rounded-lg border border-emerald-300 bg-white p-3 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" />
+                    {youtube.lookupEnabled && (
+                      <button type="button" onClick={() => void checkYouTubeLink()} disabled={ytChecking}
+                        className="shrink-0 rounded-lg border border-emerald-700 px-3 text-sm font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-60">
+                        {ytChecking ? 'Checking…' : 'Check video'}
+                      </button>
+                    )}
+                  </div>
+                  {ytVideo && (
+                    <div className="mt-2 flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- YouTube thumbnail from i.ytimg.com */}
+                      {ytVideo.thumbnail && <img src={ytVideo.thumbnail} alt="" className="h-16 w-28 rounded object-cover" />}
+                      <p className="text-sm text-slate-800"><b>{ytVideo.title}</b><br />{ytVideo.channel} · {ytVideo.duration || 'length unknown'} ·{' '}
+                        <span className={ytVideo.playable ? 'text-emerald-800' : 'text-red-700'}>{ytVideo.privacyStatus}</span></p>
+                    </div>
+                  )}
+                  <p className="mt-1 text-xs text-slate-600">Use a Public or Unlisted video. Add the transcript later with Prepare transcript.</p>
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="mass-file" className="sr-only">Homily video or audio file</label>
+                  <input id="mass-file" type="file"
+                    accept={source === 'youtube' ? '.mp4,.mov' : '.mp4,.mp3,.wav,.m4a,.mov'}
+                    onChange={e => void chooseMediaFile(e.target.files?.[0] || null)}
+                    className={inputCls} />
+                  <p className="mt-1 text-xs text-slate-600">
+                    {source === 'youtube'
+                      ? 'MP4 or MOV. YouTube keeps it Private until Google approves our API audit.'
+                      : `MP4, MOV, MP3, M4A or WAV, up to ${MASS_UPLOAD_MAX_MB} MB.`}
+                  </p>
+                  <label className="mt-2 flex items-start gap-2 text-sm text-slate-800">
+                    <input type="checkbox" className="mt-1" checked={autoTranscribe} onChange={e => setAutoTranscribe(e.target.checked)} />
+                    <span>Transcribe it with AI after saving (file under 23 MB). The transcript stays private until you review it.</span>
+                  </label>
                 </div>
               )}
-              <p className="mt-1 text-sm text-slate-600">
-                Store an unlisted YouTube video link. Upload the original recording separately to the parish backup drive for transcription.
-              </p>
-            </div>
-            <div className="md:col-span-3">
-              <label className="block font-display text-sm tracking-wider text-emerald-950 mb-1">
-                Upload Video/Audio File
-              </label>
-              <input
-                type="file"
-                accept=".mp4,.mp3,.wav,.m4a,.mov"
-                onChange={e => void chooseMediaFile(e.target.files?.[0] || null)}
-                className={inputCls}
-              />
-              {youtube.uploadEnabled && (
-                <label className="mt-2 flex items-start gap-2 text-sm text-slate-800">
-                  <input type="checkbox" className="mt-1" checked={uploadToYouTube} onChange={e => setUploadToYouTube(e.target.checked)} />
-                  <span>Upload this video (MP4 or MOV) to the parish YouTube channel instead of our storage.
-                    YouTube keeps it <b>Private</b> until Google approves our API audit.</span>
-                </label>
-              )}
-            </div>
-            <fieldset className="md:col-span-3 space-y-2 rounded-lg border border-emerald-200 bg-white p-3">
-              <legend className="px-1 text-sm font-semibold text-emerald-950">Automatic transcription</legend>
-              <label className="block text-sm text-slate-800">
-                Homily recording to transcribe (MP3, M4A, WAV or MP4, under 23 MB)
-                <input type="file" accept=".mp3,.m4a,.wav,.mp4,.ogg,.webm,.flac,audio/*,video/mp4"
-                  onChange={e => setAutoRecording(e.target.files?.[0] || null)} className="mt-1 block w-full text-base" />
-              </label>
-              <p className="text-xs text-slate-600">
-                With a YouTube link, add the audio here. If you uploaded a file above under 23 MB, it is used automatically.
-              </p>
-              <label className="flex items-start gap-2 text-sm text-slate-800">
-                <input type="checkbox" className="mt-1" checked={autoAuthorized} onChange={e => setAutoAuthorized(e.target.checked)} />
-                <span>Transcribe automatically after saving. The parish is authorized to send this recording to an external AI provider.</span>
-              </label>
-              <label className="flex items-start gap-2 text-sm text-slate-800">
-                <input type="checkbox" className="mt-1" checked={autoPublish} disabled={!autoAuthorized}
-                  onChange={e => setAutoPublish(e.target.checked)} />
-                <span>Publish the transcript right away without my review (not recommended: AI can mishear names and verses).</span>
-              </label>
             </fieldset>
           </div>
 

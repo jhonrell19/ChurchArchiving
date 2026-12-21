@@ -555,3 +555,28 @@ h3 {font-size:1.5rem;line-height:1.3}
 .parish-pagination-controls button:focus-visible {outline:2px solid #783645;outline-offset:2px}
 .parish-pagination-gap {padding:0 .25rem;color:#8a7d80}
 @media (max-width:640px){.parish-pagination{justify-content:center;text-align:center}}
+
+/* Browsers (Edge) add their own "reveal password" eye; PasswordField already has one. */
+input[type="password"]::-ms-reveal,input[type="password"]::-ms-clear {display:none}
+
+/* Two-colour public pages (home, about, services, contact, sign-in): wine and white,
+   with near-black text. Status messages keep their green/red meaning. */
+body:has(.public-nav) {
+  background:#fff;
+  --wine:#783645; --wine-dark:#783645; --wine-tint:#fff; --wine-wash:#fff;
+  --muted:var(--ink); --paper:#fff; --line:rgba(120,54,69,.28); --gold:#783645;
+  --portal-text:var(--ink); --portal-muted:var(--ink); --portal-border:var(--line); --portal-bg:#fff;
+  --color-wine-dark:#783645; --color-blush:#fff; --color-cream:#fff; --color-gold-lt:#fff;
+  --color-txt-md:var(--color-ink); --color-line:rgba(120,54,69,.28);
+}
+body:has(.public-nav) .public-nav a[aria-current=page] {background:var(--wine);color:#fff}
+body:has(.public-nav) :is(.day-card,.portal-start,.site-footer,.portal-notice-media) {background:#fff}
+body:has(.public-nav) .day-card {border-top-color:var(--wine)}
+body:has(.public-nav) .site-footer {border-top:3px solid var(--wine)}
+body:has(.public-nav) .month-grid button[aria-current=date] {box-shadow:inset 0 0 0 2px var(--wine)}
+body:has(.public-nav) :is(.welcome-copy,.day-card) .place {color:var(--wine)}
+body:has(.public-nav) :is(.welcome-copy,.day-card) .place::before {border-top-color:var(--wine)}
+body:has(.public-nav) :is(.portal-auth-input,.portal-secondary-btn,.portal-slide-controls button,.portal-actions button) {border-color:var(--wine)}
+body:has(.public-nav) .portal-auth-tabs {background:#fff;border-color:var(--wine)}
+body:has(.public-nav) .portal-slide-caption {background:linear-gradient(transparent,rgba(0,0,0,.78))}
+body:has(.public-nav) .site-footer :is(.text-gold\/25,.text-gold\/60) {color:var(--wine)}

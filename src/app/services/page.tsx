@@ -1,5 +1,4 @@
 import Footer from '../components/Footer'
-import ParishSlideshow from '../components/ParishSlideshow'
 import parishFees from '../../../config/parish_fees.json'
 
 import {publishedContent} from '@/lib/publishedSiteContent'
@@ -22,11 +21,9 @@ export default async function ServicesPage() {
         </div>
       </section>
 
-      {/* Weekly schedule: announcements rotate behind a wine overlay; times sit on a white card. */}
-      <section className="relative overflow-hidden py-20 px-5 sm:px-7">
-        <ParishSlideshow variant="background" />
-        <div aria-hidden="true" className="absolute inset-0 bg-wine-dark/80" />
-        <div className="relative z-10 max-w-2xl mx-auto">
+      {/* Weekly schedule: the times sit on a white card over the wine background. */}
+      <section className="bg-wine py-20 px-5 sm:px-7 border-t border-white/25">
+        <div className="max-w-2xl mx-auto">
           <div className="rounded-2xl bg-white p-6 sm:p-8 text-center shadow-xl">
             <p className="font-body text-txt-md text-base mb-1">When we gather</p>
             <h2 className="font-display font-semibold text-wine mb-6">Weekly Schedule</h2>
@@ -34,7 +31,7 @@ export default async function ServicesPage() {
             {services.length > 0 && <div className="rounded-xl border border-line overflow-hidden">
               <table className="w-full text-center text-ink">
                 <caption className="sr-only">Weekly parish services</caption>
-                <thead className="bg-blush text-wine"><tr>{['Day', 'Time', 'Service'].map(label => <th key={label} scope="col" className="px-3 py-3 font-semibold">{label}</th>)}</tr></thead>
+                <thead className="bg-wine text-white"><tr>{['Day', 'Time', 'Service'].map(label => <th key={label} scope="col" className="px-3 py-3 font-semibold">{label}</th>)}</tr></thead>
                 <tbody>{services.map(({ day, time, tag }, i) => <tr key={i} className="border-t border-line">
                   <th scope="row" className="px-3 py-3 font-semibold">{day}</th>
                   <td className="px-3 py-3 whitespace-nowrap">{time}</td>

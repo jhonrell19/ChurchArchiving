@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CERT_ICONS } from '../data/ui'
 import PickupQueue from './PickupQueue'
 import RequestSidePanel from './RequestSidePanel'
+import Pager from '@/components/Pager'
 
 type ReqStatus = 'All' | 'Pending' | 'Approved' | 'Rejected' | 'Ready' | 'Released'
 
@@ -167,6 +168,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
   const [page, setPage] = useState(1)
   const [query, setQuery] = useState('')
   const [pages, setPages] = useState(1)
+  const [total, setTotal] = useState<number | undefined>(undefined)
   const [counts, setCounts] = useState<Record<string, number>>({})
   const [loadError, setLoadError] = useState(false)
   const [queueKey, setQueueKey] = useState(0)
@@ -189,6 +191,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
       if (revision !== serial.current) return
       setPage(data.page)
       setPages(data.pages)
+      setTotal(typeof data.total === 'number' ? data.total : undefined)
       setCounts(data.counts)
       setRequests(Array.isArray(data.requests) ? data.requests : [])
       setQueueKey(k => k + 1)
@@ -531,13 +534,8 @@ export default function RequestsPage({ readOnly = false }: Props) {
           <i aria-hidden="true" className="ti ti-refresh mr-2" />Refresh requests
         </button>
       </div>
-      <nav className="parish-pager" aria-label="Request pages">
-        <button disabled={loading || page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
-        <span>Page {page} of {pages}</span>
-        <button disabled={loading || page >= pages} onClick={() => setPage(page + 1)}>Next</button>
-      </nav>
       {loadError && <p role="alert">Could not load requests. <button onClick={loadRequests}>Try again</button></p>}
-      <div className="space-y-3">
+      <div id="staff-request-list" className="space-y-3 scroll-mt-20">
         {/* Only the first load shows a placeholder. Later refreshes (after each step)
             update the list in place, so the open request panel stays open and smooth. */}
         {loading && requests.length === 0 ? (
@@ -987,6 +985,8 @@ export default function RequestsPage({ readOnly = false }: Props) {
           })
         )}
       </div>
+      <Pager page={page} pages={pages} total={total} disabled={loading} label="Request pages"
+        anchorId="staff-request-list" onPage={setPage} />
     </div>
   )
 }

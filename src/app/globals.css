@@ -543,3 +543,15 @@ h3 {font-size:1.5rem;line-height:1.3}
 .portal-announce-details {padding:.85rem 1.2rem .2rem;border-top:3px solid var(--wine)}
 .portal-announce-details h3 {font-family:var(--font-serif),Georgia,serif;font-weight:600;font-size:1.25rem;line-height:1.3;margin:0 0 .35rem;color:var(--wine-dark)}
 .portal-announce-details p.portal-notice-body {margin:0;font-size:.98rem;line-height:1.55;color:var(--portal-muted);white-space:pre-line}
+
+/* Website-style pagination below lists (Showing x–y of z · ‹ Previous 1 2 3 Next ›). */
+.parish-pagination {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;margin:1rem 0 .5rem;padding-top:.85rem;border-top:1px solid var(--line, #ddd5d8)}
+.parish-pagination-summary {margin:0;font-size:.95rem;color:#5e5257}
+.parish-pagination-controls {display:flex;flex-wrap:wrap;align-items:center;gap:.35rem}
+.parish-pagination-controls button {min-width:2.6rem;min-height:2.6rem;padding:.4rem .8rem;border:1px solid #cdbfc4;border-radius:.5rem;background:#fff;color:#5a2633;font-weight:600}
+.parish-pagination-controls button:hover:not(:disabled) {background:#f7eef1}
+.parish-pagination-controls button.is-current {background:#783645;border-color:#783645;color:#fff}
+.parish-pagination-controls button:disabled:not(.is-current) {opacity:.45;cursor:not-allowed}
+.parish-pagination-controls button:focus-visible {outline:2px solid #783645;outline-offset:2px}
+.parish-pagination-gap {padding:0 .25rem;color:#8a7d80}
+@media (max-width:640px){.parish-pagination{justify-content:center;text-align:center}}

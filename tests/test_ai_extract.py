@@ -101,7 +101,7 @@ class AiExtractTests(unittest.TestCase):
         post, calls = gemini_reply(AI_VALUES)
         ai_extract.ai_assist(SCAN, parse_official_form_fields(SCAN, "baptismal"), "baptismal", post=post)
         call = calls[0]
-        self.assertIn("gemini-2.5-flash:generateContent", call["url"])
+        self.assertIn("gemini-3.5-flash:generateContent", call["url"])
         self.assertNotIn("test-key-not-real", call["url"])
         self.assertEqual(call["headers"]["x-goog-api-key"], "test-key-not-real")
         prompt = call["body"]["contents"][0]["parts"][0]["text"]
@@ -159,6 +159,22 @@ class AiExtractTests(unittest.TestCase):
         result = ai_extract.ai_assist(SCAN, parse_official_form_fields(SCAN, "baptismal"), "baptismal", post=post)
         self.assertFalse(result["aiUsed"])
         self.assertEqual(calls, [])
+
+    def test_retired_model_falls_back_to_a_current_one(self):
+        """gemini-2.5-flash now answers 404; a current model is tried next."""
+        calls = []
+
+        def post(url, headers=None, json=None, timeout=None):
+            calls.append(url)
+            if "gemini-2.5-flash:" in url:
+                return FakeResponse(404, {})
+            return FakeResponse(200, {"candidates": [{"content": {"parts": [{"text": "{\"child_name\": \"Juan Halimbawa Dela Cruz\"}"}]}}]})
+
+        with mock.patch.dict(os.environ, {"GEMINI_API_KEY": "test-key-not-real", "GEMINI_MODEL": "gemini-2.5-flash"}):
+            result = ai_extract.ai_assist(SCAN, parse_official_form_fields(SCAN, "baptismal"), "baptismal", post=post)
+        self.assertTrue(result["aiUsed"])
+        self.assertEqual(len(calls), 2)
+        self.assertIn("gemini-3.5-flash:generateContent", calls[1])
 
 
 if __name__ == "__main__":

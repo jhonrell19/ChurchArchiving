@@ -15,13 +15,13 @@ MAX_TEXT_CHARS = 30000
 
 # Anchored labels avoid accidentally treating a heading as a person name.
 LABELS: dict[str, tuple[str, ...]] = {
-    "child_name": (r"name\s+of\s+(?:the\s+)?child", r"child(?:'?s)?\s+(?:full\s+)?name", r"name\s+of\s+(?:the\s+)?(?:person\s+)?bapti[sz]ed", r"full\s+name"),
+    "child_name": (r"name\s+of\s+(?:the\s+)?child", r"child(?:['’]?s)?\s+(?:full\s+)?name", r"name\s+of\s+(?:the\s+)?(?:person\s+)?bapti[sz]ed", r"full\s+name"),
     "date_of_baptism": (r"date\s+of\s+bapti[sz]m", r"bapti[sz]m\s+date", r"bapti[sz]ed\s+on"),
     "date_of_confirmation": (r"date\s+of\s+confirmation", r"confirmation\s+date", r"confirmed\s+on"),
     "date_of_birth": (r"date\s+of\s+birth", r"birth\s+date", r"born\s+on"),
     "place_of_birth": (r"place\s+of\s+birth", r"birth\s+place", r"born\s+at"),
-    "father_name": (r"(?:name\s+of\s+)?father(?:'?s)?(?:\s+name)?",),
-    "mother_name": (r"(?:name\s+of\s+)?mother(?:'?s)?(?:\s+(?:maiden\s+)?name)?",),
+    "father_name": (r"(?:name\s+of\s+)?father(?:['’]?s)?(?:\s+name)?",),
+    "mother_name": (r"(?:name\s+of\s+)?mother(?:['’]?s)?(?:\s+(?:maiden\s+)?name)?",),
     "address": (r"(?:home\s+|residential\s+)?address", r"residence"),
     "contact_number": (r"contact\s*(?:no\.?|number|#)", r"(?:mobile|telephone|phone)\s*(?:no\.?|number|#)?"),
     "sponsors": (r"sponsors?", r"godparents?", r"ninong\s*(?:and|&)\s*ninang"),
@@ -47,6 +47,13 @@ def parse_date(value: str) -> str:
                 return parsed.strftime("%Y-%m-%d")
         except ValueError:
             pass
+    # Phone photos often leave a stray mark next to the date ("April 21, 2019 Es"):
+    # use a complete "Month day, year" found inside the text.
+    month_name = re.search(r"\b([A-Za-z]{3,9}\.? \d{1,2},? \d{4})\b", value)
+    if month_name and month_name.group(1) != value:
+        found = parse_date(month_name.group(1).replace(".", ""))
+        if found:
+            return found
     match = re.fullmatch(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", value)
     if match:
         a, b, year = map(int, match.groups())
@@ -76,17 +83,22 @@ def _looks_like_label(value: str) -> bool:
     return bool(re.fullmatch(r"(?:RECORD REFERENCE|REGISTRY VOLUME / PAGE|PLACE OF BAPTISM|GODFATHER|GODMOTHER|OFFICIATING MINISTER)", value, re.I))
 
 
+# Photos of paper pick up specks at the start of a line that OCR reads as
+# "/", ":", "j" or "fd". Allow up to two such characters before a label.
+_NOISE = r"(?:[^\w\s]{1,3}\s*|[A-Za-z]{1,2}\s+)?"
+
+
 def _matched_value(lines: list[str], key: str) -> str:
     for i, line in enumerate(lines):
         for label in LABELS[key]:
             # Matches "Full Name: Jane Doe", "Full Name Jane Doe", or the
             # value on the next line. Reject another field label as a value.
-            match = re.match(rf"^\s*(?:{label})(?:\s*[:#\-–]\s*|\s+)(.+)$", line, re.I)
+            match = re.match(rf"^\s*{_NOISE}(?:{label})(?:\s*[:#\-–]\s*|\s+)(.+)$", line, re.I)
             if match:
                 value = _clean(match.group(1))
                 if value and not _looks_like_label(value):
                     return value
-            if re.fullmatch(rf"\s*(?:{label})\s*:?\s*", line, re.I):
+            if re.fullmatch(rf"\s*{_NOISE}(?:{label})\s*:?\s*", line, re.I):
                 if i + 1 < len(lines):
                     value = _clean(lines[i+1])
                     if value and len(value) < 180 and not _looks_like_label(value):

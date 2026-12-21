@@ -7,6 +7,7 @@ import { inputCls } from '../data/ui'
 import { philippineToday, sanitizePersonName } from '@/lib/fieldInput'
 import BatchArchive from './BatchArchive'
 import TemplateDataFields, { type TemplateRecordData } from './TemplateDataFields'
+import Pager from '@/components/Pager'
 
 type ArchiveDocument = {
   id: number
@@ -163,6 +164,7 @@ export default function ArchivesPage({initialTab='baptismal'}:{initialTab?:strin
 
   const [page,setPage] = useState(1)
   const [pages,setPages] = useState(1)
+  const [total,setTotal] = useState<number | undefined>(undefined)
   const [counts,setCounts] = useState<Record<string,number>>({})
   const fetchVersion = useRef(0)
   const loadDocuments = async () => {
@@ -187,7 +189,7 @@ export default function ArchivesPage({initialTab='baptismal'}:{initialTab?:strin
       }
 
       const responseText = await res.text()
-      let data: { documents?: ArchiveDocument[], page:number, pages:number, counts:Record<string,number> }
+      let data: { documents?: ArchiveDocument[], page:number, pages:number, total?:number, counts:Record<string,number> }
       try {
         data = JSON.parse(responseText)
       } catch {
@@ -199,6 +201,7 @@ export default function ArchivesPage({initialTab='baptismal'}:{initialTab?:strin
       if (version !== fetchVersion.current) return
       setHasLoaded(true)
       setCounts(data.counts); setPages(data.pages); setPage(data.page)
+      setTotal(typeof data.total === 'number' ? data.total : undefined)
       setDocuments(data.documents)
     } catch (err) {
       if (version !== fetchVersion.current) return
@@ -705,8 +708,7 @@ const records = documents
         />
       </div>
 
-      {!loading && !loadError && <nav className="parish-pager" aria-label="Archive pages"><button disabled={loading || page<=1} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page} of {pages}</span><button disabled={loading || page>=pages} onClick={()=>setPage(page+1)}>Next</button></nav>}
-      <div className="bg-white border border-gold/20 rounded-xl overflow-hidden">
+      <div id="archive-list" className="bg-white border border-gold/20 rounded-xl overflow-hidden scroll-mt-20">
         <table className="w-full">
           <thead>
             <tr className="border-b border-gold/10 bg-gold/5">
@@ -845,6 +847,8 @@ const records = documents
           </tbody>
         </table>
       </div>
+      {!loadError && <Pager page={page} pages={pages} total={total} disabled={loading} label="Archive pages"
+        anchorId="archive-list" onPage={setPage} />}
 
       <div className="mt-4 bg-gold/5 border border-gold/20 rounded-xl p-4">
         <p className="font-body text-[12px] text-[#4a6a8a] leading-relaxed">

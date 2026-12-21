@@ -2299,10 +2299,11 @@ def api_archive_documents():
         if term:
             query = query.filter(db.or_(*(field.icontains(term, autoescape=True) for field in
                                          (Document.person_name, Document.filename, Document.certificate_number))))
-        pages = max(1, (query.count()+19)//20)
+        total = query.count()
+        pages = max(1, (total+19)//20)
         page = min(page, pages)
         documents = query.order_by(Document.person_name, Document.id).offset((page-1)*20).limit(20).all()
-        meta = {"counts": counts, "page": page, "pages": pages}
+        meta = {"counts": counts, "page": page, "pages": pages, "total": total}
     else:
         documents = query.order_by(Document.person_name, Document.id).all()
     return {
@@ -3264,7 +3265,7 @@ def api_get_requests():
             if status != "All":
                 query = query.filter_by(status=status)
             rows = query.order_by(CertificateRequest.id.desc()).offset((page-1)*20).limit(20).all()
-            meta = {"page": page, "pages": pages, "counts": counts}
+            meta = {"page": page, "pages": pages, "counts": counts, "total": total}
         else:
             rows = query.order_by(CertificateRequest.id.desc()).all()
         metadata = request_metadata([row.id for row in rows])

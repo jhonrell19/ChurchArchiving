@@ -13,6 +13,7 @@ import ApproximateDateInput, { isValidApproximateDate } from '@/components/Appro
 import { digitsOnly, isValidPastCalendarDate, isValidPersonName, philippineToday, sanitizePersonName } from '@/lib/fieldInput'
 import { useEffect, useState } from 'react'
 import { REQUEST_ICONS, STATUS_STYLE, inputCls } from '../data/ui'
+import Pager from '@/components/Pager'
 
 type UserProfile = {
   id: number
@@ -331,6 +332,7 @@ export default function RequestsPage() {
   const [claimId,setClaimId] = useState('')
   const [historyPage,setHistoryPage] = useState(1)
   const [historyPages,setHistoryPages] = useState(1)
+  const [historyTotal,setHistoryTotal] = useState<number | undefined>(undefined)
   const loadRequests = async () => {
     try {
       setRequestsLoading(true)
@@ -347,6 +349,7 @@ export default function RequestsPage() {
       }
 
       setHistoryPage(data.page); setHistoryPages(data.pages)
+      setHistoryTotal(typeof data.total === 'number' ? data.total : undefined)
       setRequests(Array.isArray(data.requests) ? data.requests : [])
     } catch (err) {
       setRequestsError(err instanceof Error ? err.message : 'Failed to load requests')
@@ -1099,7 +1102,6 @@ if (
               <i aria-hidden="true" className="ti ti-refresh mr-2" />{requestsLoading ? 'Updating…' : 'Refresh tracking'}
             </button>
           </div>
-          <nav className="parish-pager" aria-label="Request history pages"><button disabled={requestsLoading || historyPage<=1} onClick={()=>setHistoryPage(historyPage-1)}>Previous</button><span>Page {historyPage} of {historyPages}</span><button disabled={requestsLoading || historyPage>=historyPages} onClick={()=>setHistoryPage(historyPage+1)}>Next</button></nav>
           {requestsLoading ? (
             <div className="bg-white border border-gold/20 rounded-xl p-12 text-center">
               <i className="ti ti-loader-2 animate-spin text-gold text-3xl mb-3 inline-block" />
@@ -1129,7 +1131,7 @@ if (
               </button>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div id="my-request-list" className="space-y-4 scroll-mt-20">
               {requests.map(req => {
                 const displayType = toDisplayType(req.sacramentType)
                 const testPayment = req.paymentStatus === 'Paid' && isTestCertificatePayment(req.paymentMethod)
@@ -1409,6 +1411,10 @@ if (
                 )
               })}
             </div>
+          )}
+          {!requestsLoading && !requestsError && requests.length > 0 && (
+            <Pager page={historyPage} pages={historyPages} total={historyTotal} disabled={requestsLoading}
+              label="Request history pages" anchorId="my-request-list" onPage={setHistoryPage} />
           )}
         </div>
       )}

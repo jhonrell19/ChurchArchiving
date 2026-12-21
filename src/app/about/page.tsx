@@ -19,8 +19,9 @@ const VALUES = [
 
 // ── Reusable style tokens ──
 // Same parish palette as the Services page (globals.css @theme).
-const C = { wine: 'var(--color-wine)', ink: 'var(--color-ink)', muted: 'var(--color-txt-md)',
-  blush: 'var(--color-blush)', line: 'var(--color-line)' }
+// Two colours on public pages: wine and white (text stays near-black for reading).
+const C = { wine: 'var(--color-wine)', ink: 'var(--color-ink)', muted: 'var(--color-ink)',
+  blush: '#ffffff', line: 'var(--color-line)' }
 const S = {
   label:    { fontSize: '0.875rem', letterSpacing: '3px', textTransform: 'uppercase' as const, display: 'block', marginBottom: '12px' },
   h2:       { fontWeight: 600, marginBottom: '16px' },
@@ -100,7 +101,7 @@ export default async function AboutPage() {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px,1fr))', gap: '24px' }}>
             {VALUES.map(({ title, desc }) => (
               <div key={title} style={{ background: '#fff', border: `1px solid ${C.line}`, borderRadius: '12px', padding: '32px 24px', textAlign: 'center' }}>
-                <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: C.blush, color: C.wine, border: `1px solid ${C.line}`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px', fontSize: '22px' }}>✝</div>
+                <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: C.wine, color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 18px', fontSize: '22px' }}>✝</div>
                 <h3 className="font-display" style={{ fontSize: '1.25rem', fontWeight: 600, color: C.wine, marginBottom: '12px' }}>{title}</h3>
                 <p style={{ ...S.body, color: C.muted }}>{desc}</p>
               </div>

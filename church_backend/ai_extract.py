@@ -22,7 +22,10 @@ try:  # package import (tests) or flat import (server)
 except ImportError:  # pragma: no cover
     from church_backend.ocr_fields import parse_date, _split_names
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash"
+# Google retires model names (gemini-2.5-flash now answers 404). If the configured
+# model is gone, try these current ones before giving up.
+FALLBACK_MODELS = ("gemini-3.5-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite")
 API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 MAX_INPUT_CHARS = 12000
 MAX_VALUE_CHARS = 180
@@ -137,12 +140,15 @@ def call_gemini(prompt: str, post: Callable[..., Any] | None = None) -> Any:
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
     }
-    response = post(
-        API_URL.format(model=model),
-        headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip(), "Content-Type": "application/json"},
-        json=body, timeout=TIMEOUT_SECONDS,
-    )
-    status = getattr(response, "status_code", 0)
+    for candidate in dict.fromkeys((model,) + FALLBACK_MODELS):
+        response = post(
+            API_URL.format(model=candidate),
+            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip(), "Content-Type": "application/json"},
+            json=body, timeout=TIMEOUT_SECONDS,
+        )
+        status = getattr(response, "status_code", 0)
+        if status != 404:  # 404 = model name retired; anything else is final
+            break
     if status != 200:
         # Never log the key or the record text; the status code is enough.
         raise RuntimeError(f"Gemini returned HTTP {status}")

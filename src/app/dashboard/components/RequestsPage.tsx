@@ -11,7 +11,7 @@ import CertificateViewDialog from '@/components/CertificateViewDialog'
 import QrPayDialog from '@/components/QrPayDialog'
 import ApproximateDateInput, { isValidApproximateDate } from '@/components/ApproximateDateInput'
 import { digitsOnly, isValidPastCalendarDate, isValidPersonName, philippineToday, sanitizePersonName } from '@/lib/fieldInput'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { REQUEST_ICONS, STATUS_STYLE, inputCls } from '../data/ui'
 import Pager from '@/components/Pager'
 
@@ -360,6 +360,28 @@ export default function RequestsPage() {
   }
 
   useEffect(() => { void loadRequests() }, [historyPage])
+
+  // A PayPal payment can be approved while its return page never finishes (tab
+  // closed, phone switched apps, signed out). Ask the server to check each such
+  // request with PayPal once per visit; it marks Paid only after PayPal confirms.
+  const paypalChecked = useRef(new Set<number>())
+  useEffect(() => {
+    if (new URLSearchParams(location.search).has('paypal')) return
+    const waiting = requests.filter(r => r.paymentStatus !== 'Paid' &&
+      /^PAYPAL_(LIVE|SANDBOX)_PENDING$/.test(r.paymentMethod || '') &&
+      ['Approved', 'Ready'].includes(r.status) && !paypalChecked.current.has(r.id))
+    if (!waiting.length) return
+    waiting.forEach(r => paypalChecked.current.add(r.id))
+    void Promise.all(waiting.map(r => fetch(`/api/backend/api/requests/${r.id}/paypal-check`, { method: 'POST' })
+      .then(res => res.json().catch(() => ({}))).catch(() => ({}))))
+      .then(results => {
+        const paid = results.filter(d => d && d.paymentStatus === 'Paid').length
+        if (paid) {
+          setPaymentNotice(paid === 1 ? 'Your PayPal payment was confirmed.' : 'Your PayPal payments were confirmed.')
+          void loadRequests()
+        }
+      })
+  }, [requests])
 
   const performRequestAction = async (id: number, action: 'cancel' | 'hide') => {
     const prompt = action === 'cancel'

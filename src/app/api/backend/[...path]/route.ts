@@ -105,6 +105,7 @@ if (
   if (path === 'api/youtube/config' || path === 'api/youtube/lookup') return m === 'GET' && role === 'ADMIN'
   // PayPal: the parishioner starts and finishes their own order; Flask checks PayPal's answer.
   if (/^api\/requests\/\d+\/paypal-(order|capture)$/.test(path)) return m === 'POST' && role === 'USER'
+  if (/^api\/requests\/\d+\/paypal-check$/.test(path)) return m === 'POST' && (role === 'USER' || role === 'STAFF')
   // A parishioner may view (not download) their own certificate after pickup.
   if (/^api\/requests\/\d+\/certificate-view$/.test(path)) return m === 'GET' && role === 'USER'
   if (/^api\/requests\/\d+\/qrph-claim$/.test(path)) return m === 'POST' && role === 'USER'
@@ -322,7 +323,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
         (path === 'api/requests' && method === 'POST') ? 'submitted' :
         (/^api\/requests\/\d+\/status$/.test(path) && method === 'PATCH') ? 'status' :
         (/^api\/requests\/\d+\/release-document$/.test(path) && method === 'POST') ? 'ready' :
-        (/^api\/requests\/\d+\/(cash-receipt|reconcile-test-payment|qrph-review|paypal-capture|paypal-order)$/.test(path) && method === 'POST') ? 'payment' :
+        (/^api\/requests\/\d+\/(cash-receipt|reconcile-test-payment|qrph-review|paypal-capture|paypal-check|paypal-order)$/.test(path) && method === 'POST') ? 'payment' :
         (/^api\/requests\/\d+\/cancel$/.test(path) && method === 'POST') ? 'cancelled' :
         null
       if (eventAction) {

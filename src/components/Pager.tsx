@@ -29,7 +29,7 @@ function pageList(page: number, pages: number): (number | 'gap')[] {
 
 /** Website-style pagination shown below a list: a "Showing x–y of z" summary,
  *  Previous/Next and numbered pages. Moving to another page scrolls back to the list. */
-export default function Pager({ page, pages, total, pageSize = 20, disabled, label, anchorId, onPage }: PagerProps) {
+export default function Pager({ page, pages, total, pageSize = 10, disabled, label, anchorId, onPage }: PagerProps) {
   const safePages = Math.max(1, pages)
   const go = (target: number) => {
     if (disabled || target < 1 || target > safePages || target === page) return
@@ -47,21 +47,19 @@ export default function Pager({ page, pages, total, pageSize = 20, disabled, lab
           ? (total === 0 ? 'No results' : `Showing ${first}–${last} of ${total}`)
           : `Page ${page} of ${safePages}`}
       </p>
-      {safePages > 1 && (
-        <div className="parish-pagination-controls">
-          <button type="button" onClick={() => go(page - 1)} disabled={disabled || page <= 1} aria-label="Previous page">
-            <span aria-hidden="true">‹</span> Previous
-          </button>
-          {pageList(page, safePages).map((item, index) => item === 'gap'
-            ? <span key={'gap' + index} className="parish-pagination-gap" aria-hidden="true">…</span>
-            : <button type="button" key={item} onClick={() => go(item)} disabled={disabled}
-                aria-label={`Page ${item}`} aria-current={item === page ? 'page' : undefined}
-                className={item === page ? 'is-current' : undefined}>{item}</button>)}
-          <button type="button" onClick={() => go(page + 1)} disabled={disabled || page >= safePages} aria-label="Next page">
-            Next <span aria-hidden="true">›</span>
-          </button>
-        </div>
-      )}
+      <div className="parish-pagination-controls">
+        <button type="button" onClick={() => go(page - 1)} disabled={disabled || page <= 1} aria-label="Previous page">
+          <span aria-hidden="true">‹</span> Previous
+        </button>
+        {pageList(page, safePages).map((item, index) => item === 'gap'
+          ? <span key={'gap' + index} className="parish-pagination-gap" aria-hidden="true">…</span>
+          : <button type="button" key={item} onClick={() => go(item)} disabled={disabled}
+              aria-label={`Page ${item}`} aria-current={item === page ? 'page' : undefined}
+              className={item === page ? 'is-current' : undefined}>{item}</button>)}
+        <button type="button" onClick={() => go(page + 1)} disabled={disabled || page >= safePages} aria-label="Next page">
+          Next <span aria-hidden="true">›</span>
+        </button>
+      </div>
     </nav>
   )
 }

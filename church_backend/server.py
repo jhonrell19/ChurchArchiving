@@ -161,6 +161,9 @@ PREFIX_MAP = {
 
 }
 
+# Rows per page for the paginated archive and request lists (matches Pager's pageSize).
+LIST_PAGE_SIZE = 10
+
 # PAYMONGO_CERTIFICATE_V1
 # All prices are in whole PHP pesos. Unconfirmed document prices default to 0 (disabled).
 from parish_fees import PARISH_FEES, CERTIFICATE_COPY_FEES
@@ -2300,9 +2303,10 @@ def api_archive_documents():
             query = query.filter(db.or_(*(field.icontains(term, autoescape=True) for field in
                                          (Document.person_name, Document.filename, Document.certificate_number))))
         total = query.count()
-        pages = max(1, (total+19)//20)
+        pages = max(1, -(-total // LIST_PAGE_SIZE))
         page = min(page, pages)
-        documents = query.order_by(Document.person_name, Document.id).offset((page-1)*20).limit(20).all()
+        documents = (query.order_by(Document.person_name, Document.id)
+                     .offset((page-1)*LIST_PAGE_SIZE).limit(LIST_PAGE_SIZE).all())
         meta = {"counts": counts, "page": page, "pages": pages, "total": total}
     else:
         documents = query.order_by(Document.person_name, Document.id).all()
@@ -3260,11 +3264,12 @@ def api_get_requests():
                           .group_by(CertificateRequest.status).all())
             status = request.args.get("status", "All")
             total = sum(counts.values()) if status == "All" else counts.get(status, 0)
-            pages = max(1, (total + 19) // 20)
+            pages = max(1, -(-total // LIST_PAGE_SIZE))
             page = min(page, pages)
             if status != "All":
                 query = query.filter_by(status=status)
-            rows = query.order_by(CertificateRequest.id.desc()).offset((page-1)*20).limit(20).all()
+            rows = (query.order_by(CertificateRequest.id.desc())
+                    .offset((page-1)*LIST_PAGE_SIZE).limit(LIST_PAGE_SIZE).all())
             meta = {"page": page, "pages": pages, "counts": counts, "total": total}
         else:
             rows = query.order_by(CertificateRequest.id.desc()).all()

@@ -65,7 +65,7 @@ class ActiveRequestCutoffRoleScopeTests(unittest.TestCase):
                 history_hidden=hidden))
 
         # OLD: one released request + 20 abandoned pending ones, all Parishioner A.
-        # Twenty-one rows makes the old data alone span two pages of 20.
+        # Twenty-one rows makes the old data alone span several pages of 10.
         add(PARISHIONER_A, "Maria Halimbawa", "Lourdes Sampaguita", "Released", paid=True)
         for _ in range(20):
             add(PARISHIONER_A, "Maria Halimbawa", "Lourdes Sampaguita")
@@ -134,15 +134,15 @@ class ActiveRequestCutoffRoleScopeTests(unittest.TestCase):
             with self.subTest(setting=value), patch.dict(os.environ, {SETTING: value}):
                 first = self.get("STAFF", page=1).json
                 self.assertEqual((len(first["requests"]), first["pages"], first["counts"]),
-                                 (20, 2, {"Pending": 22, "Released": 2}))
-                self.assertEqual(self.ids("STAFF", page=2), [4, 3, 2, 1])
+                                 (10, 3, {"Pending": 22, "Released": 2}))
+                self.assertEqual(self.ids("STAFF", page=3), [4, 3, 2, 1])
                 self.assertEqual(self.ids("STAFF", page=1, status="Released"), [24, 1])
-                self.assertEqual(len(self.ids("STAFF", page=1, q="Sampaguita")), 20)
+                self.assertEqual(len(self.ids("STAFF", page=1, q="Sampaguita")), 10)
                 self.assertEqual(self.get("STAFF", summary="counts").json,
                                  {"pending": 22})
 
                 a_first = self.get("USER", PARISHIONER_A, page=1).json
-                self.assertEqual((len(a_first["requests"]), a_first["pages"]), (20, 2))
+                self.assertEqual((len(a_first["requests"]), a_first["pages"]), (10, 3))
                 self.assertEqual(len(self.ids("USER", PARISHIONER_A)), 22)
                 self.assertTrue(all(r["requesterUserId"] == PARISHIONER_A
                                     for r in self.get("USER", PARISHIONER_A).json["requests"]))

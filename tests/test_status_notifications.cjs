@@ -238,5 +238,5 @@ main().catch(e => { console.error(e); process.exitCode = 1 })
   const lib = fs.readFileSync(require('node:path').join(__dirname, '..', 'src/lib/statusNotifications.ts'), 'utf8')
   const proxy = fs.readFileSync(require('node:path').join(__dirname, '..', 'src/app/api/backend/[...path]/route.ts'), 'utf8')
   require('node:assert/strict').match(lib, /if \(req\.status === 'Ready'\)\s*return \{ kind: 'ready'/)
-  require('node:assert/strict').match(proxy, /qrph-review\|paypal-capture\|paypal-order\)\$/)
+  require('node:assert/strict').match(proxy, /qrph-review\|paypal-capture\|paypal-check\|paypal-order\)\$/)
 }

@@ -5904,8 +5904,10 @@ def api_paypal_order(request_id):
         return {"error": "This request has no fee to pay."}, 409
     try:
         # Reuse an unfinished order so the parishioner can never pay twice.
+        order = None
         if cert.payment_method == paypal_payments.method_name(mode, pending=True) and cert.payment_reference:
-            order = paypal_payments.get_order(cert.payment_reference)
+            order = _paypal_existing_order(cert)
+        if order is not None:
             if order.get("status") == "COMPLETED":
                 return _paypal_finish(cert, order, mode, g.user_email or "USER")
             if order.get("status") == "APPROVED":
@@ -5935,6 +5937,66 @@ def api_paypal_order(request_id):
                             document_id=cert.matched_document_id))
     db.session.commit()
     return {"approveUrl": link, "orderId": order_id, "mode": mode}, 200
+
+
+def _paypal_existing_order(cert):
+    """Read the request's saved PayPal order. None when PayPal no longer has it:
+    unpaid orders expire at PayPal, while completed orders stay readable, so a
+    missing order was never paid and a fresh one may be started."""
+    try:
+        return paypal_payments.get_order(cert.payment_reference)
+    except paypal_payments.PayPalError as ex:
+        if "HTTP 404" not in str(ex):
+            raise
+        app.logger.warning("PayPal order for request %s no longer exists; a new one can be started", cert.id)
+        return None
+
+
+@app.route("/api/requests/<int:request_id>/paypal-check", methods=["POST"])
+def api_paypal_check(request_id):
+    """Confirm a PayPal payment the parishioner approved but whose return page never
+    finished (closed tab, phone switched apps, signed out). Asks PayPal directly;
+    the request is marked Paid only by _paypal_finish's checks."""
+    denied = require_roles("USER", "STAFF")
+    if denied:
+        return denied
+    try:
+        mode = paypal_payments.paypal_mode()
+    except ValueError:
+        return {"error": "PayPal is not configured."}, 503
+    cert = db.session.query(CertificateRequest).filter_by(id=request_id).with_for_update().one_or_none()
+    if not cert:
+        return {"error": "Request not found."}, 404
+    if g.user_role == "USER" and cert.requester_user_id != current_user_id():
+        db.session.rollback()
+        return {"error": "Forbidden."}, 403
+    if g.user_role == "STAFF" and not staff_can_access_request(cert):
+        db.session.rollback()
+        return {"error": "Forbidden."}, 403
+    if cert.payment_status == "Paid":
+        db.session.rollback()
+        return {"ok": True, "paymentStatus": "Paid", "paymentMethod": cert.payment_method,
+                "paymentReference": cert.payment_reference}, 200
+    if cert.payment_method != paypal_payments.method_name(mode, pending=True) or not cert.payment_reference:
+        db.session.rollback()
+        return {"ok": True, "paymentStatus": cert.payment_status, "checked": False}, 200
+    actor = g.user_email or g.user_role
+    try:
+        order = _paypal_existing_order(cert)
+        if order is None:
+            db.session.rollback()
+            return {"ok": True, "paymentStatus": cert.payment_status, "expired": True,
+                    "message": "The earlier PayPal checkout expired without payment. You can pay again."}, 200
+        if order.get("status") == "APPROVED":
+            order = paypal_payments.capture_order(cert.payment_reference)
+        elif order.get("status") != "COMPLETED":
+            db.session.rollback()
+            return {"ok": True, "paymentStatus": cert.payment_status, "awaitingPayer": True}, 200
+    except paypal_payments.PayPalError as ex:
+        db.session.rollback()
+        app.logger.warning("PayPal check for request %s failed: %s", request_id, ex)
+        return {"error": "PayPal could not be reached. Try again in a minute."}, 502
+    return _paypal_finish(cert, order, mode, actor)
 
 
 @app.route("/api/requests/<int:request_id>/paypal-capture", methods=["POST"])

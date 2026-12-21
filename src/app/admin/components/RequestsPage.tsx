@@ -173,6 +173,21 @@ export default function RequestsPage({ readOnly = false }: Props) {
   const [loadError, setLoadError] = useState(false)
   const [queueKey, setQueueKey] = useState(0)
   const serial = useRef(0)
+  // Ask PayPal about a payment whose return page never finished; Flask verifies before marking Paid.
+  const checkPayPal = async (id: number) => {
+    try {
+      const res = await fetch(`/api/backend/api/requests/${id}/paypal-check`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) { toast.error(data.error || 'PayPal could not be checked.'); return }
+      if (data.paymentStatus === 'Paid') toast.success('PayPal confirmed the payment. The request is now Paid.')
+      else if (data.expired) toast.info('The PayPal checkout expired without payment. The parishioner can pay again.')
+      else toast.info('PayPal has not received this payment yet. The parishioner has not finished paying.')
+      await loadRequests()
+    } catch {
+      toast.error('Unable to reach the parish system.')
+    }
+  }
+
   const loadRequests = async () => {
     const revision = ++serial.current
     setLoadError(false)
@@ -910,6 +925,13 @@ export default function RequestsPage({ readOnly = false }: Props) {
                                 claim={item.qrphClaim}
                                 onSaved={loadRequests}
                               />
+                            )}
+                            {!readOnly && item.paymentStatus !== 'Paid' && /^PAYPAL_(LIVE|SANDBOX)_PENDING$/.test(item.paymentMethod || '') && (
+                              <div role="status" className="rounded-lg border border-slate-200 p-3 text-sm text-slate-800">
+                                <p>The parishioner started a PayPal payment that is not confirmed yet.</p>
+                                <button type="button" className="portal-secondary-btn mt-2 min-h-11 px-4"
+                                  onClick={() => void checkPayPal(item.id)}>Check PayPal payment</button>
+                              </div>
                             )}
                             {!readOnly && (
                               <CashReceiptPanel

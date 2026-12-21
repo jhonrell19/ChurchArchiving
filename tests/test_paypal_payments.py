@@ -135,3 +135,22 @@ def test_released_certificate_is_view_only():
     assert "certificate-view$/.test(path)) return m === 'GET' && role === 'USER'" in proxy
     dialog = (ROOT / "src/components/CertificateViewDialog.tsx").read_text(encoding="utf-8")
     assert "draggable={false}" in dialog and "onContextMenu" in dialog and "download" not in dialog.split("*/", 1)[1]
+
+
+def test_unfinished_return_is_checked_with_paypal():
+    """A parishioner who approved on PayPal but never came back must not stay Unpaid."""
+    server = (ROOT / "church_backend/server.py").read_text(encoding="utf-8")
+    start = server.index("def api_paypal_check(request_id):")
+    body = server[start:server.index("@app.route", start)]
+    # Ownership checked; Paid only through _paypal_finish (amount, currency, request, COMPLETED).
+    assert "cert.requester_user_id != current_user_id()" in body
+    assert "staff_can_access_request(cert)" in body
+    assert "return _paypal_finish(cert, order, mode, actor)" in body
+    assert 'payment_status = "Paid"' not in body
+    # An order PayPal no longer has (expired, never paid) lets the parishioner pay again.
+    start = server.index("def _paypal_existing_order(cert):")
+    assert '"HTTP 404" not in str(ex)' in server[start:start + 700]
+    proxy = (ROOT / "src/app/api/backend/[...path]/route.ts").read_text(encoding="utf-8")
+    assert "paypal-check$/.test(path)) return m === 'POST' && (role === 'USER' || role === 'STAFF')" in proxy
+    page = (ROOT / "src/app/dashboard/components/RequestsPage.tsx").read_text(encoding="utf-8")
+    assert "/paypal-check`" in page

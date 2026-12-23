@@ -14,7 +14,10 @@ def enabled():
 
 
 def supervisor():
-    return g.user_role == 'ADMIN' and str(g.user_id) == os.getenv('PARISH_SUPER_ADMIN_ID', '')
+    if g.user_role != 'ADMIN':
+        return False
+    configured = os.getenv('PARISH_SUPER_ADMIN_ID', '')
+    return request.headers.get('X-User-Main-Admin') == '1' or (bool(configured) and str(g.user_id) == configured)
 
 
 def scope():

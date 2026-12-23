@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import type { Role } from '@prisma/client'
 import { getCurrentUser } from '@/lib/auth'
+import { isSupervisor } from '@/lib/portalConfig'
 
 
 const HOP_BY_HOP_HEADERS = new Set([
@@ -259,6 +260,10 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
   headers.set('x-user-email', user.email)
   headers.set('x-user-name', fullName || user.email)
   headers.set('x-user-phone', user.phoneNumber || '')
+  // Always set (overwrites anything the browser sent): the website decides who the
+  // Main Administrator is (PARISH_SUPER_ADMIN_ID on this service); Flask trusts it
+  // only because the request also carries the internal key.
+  headers.set('x-user-main-admin', isSupervisor(user) ? '1' : '0')
 
 
   // Allow a free instance to wake. Restrict the deadline to interactive reads.

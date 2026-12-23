@@ -3754,7 +3754,14 @@ def api_report_fraud(request_id):
 
 
 def _is_main_admin():
-    return g.user_role == "ADMIN" and str(g.user_id) == os.environ.get("PARISH_SUPER_ADMIN_ID", "")
+    """Main Administrator: decided by the website proxy (x-user-main-admin, sent only
+    with the internal key) or, if this API service also has it, PARISH_SUPER_ADMIN_ID."""
+    if g.user_role != "ADMIN":
+        return False
+    if request.headers.get("X-User-Main-Admin") == "1":
+        return True
+    configured = os.environ.get("PARISH_SUPER_ADMIN_ID", "")
+    return bool(configured) and str(g.user_id) == configured
 
 
 @app.route("/api/fraud-reports", methods=["GET"])

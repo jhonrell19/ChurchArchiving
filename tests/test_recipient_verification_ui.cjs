@@ -37,3 +37,12 @@ const sql = read('deploy/migrations/20261223_recipient_verification.sql')
 assert.match(sql, /certificate_release_verification_append_only/)
 assert.match(sql, /certificate_fraud_report rows cannot be deleted/)
 console.log('PASS ID registered with request, server-side check gates release, fraud reports block release')
+
+// The API learns who the Main Administrator is from the proxy (always overwritten).
+{
+  const proxy = read('src/app/api/backend/[...path]/route.ts')
+  assert.match(proxy, /headers\.set\('x-user-main-admin', isSupervisor\(user\) \? '1' : '0'\)/)
+  const flask = read('church_backend/server.py')
+  assert.match(flask, /if request\.headers\.get\("X-User-Main-Admin"\) == "1":\n        return True/)
+  console.log('PASS Main Administrator flag passed from the website to the API')
+}

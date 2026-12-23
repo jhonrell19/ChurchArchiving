@@ -96,8 +96,13 @@ def certificate_report():
 
 
 def is_supervisor():
+    # Main Administrator flag comes from the website proxy (sent with the internal key),
+    # or from PARISH_SUPER_ADMIN_ID if this API service also has it.
     import os
-    return g.user_role == 'ADMIN' and str(g.user_id) == os.environ.get('PARISH_SUPER_ADMIN_ID', '')
+    if g.user_role != 'ADMIN':
+        return False
+    configured = os.environ.get('PARISH_SUPER_ADMIN_ID', '')
+    return request.headers.get('X-User-Main-Admin') == '1' or (bool(configured) and str(g.user_id) == configured)
 
 
 @reports.route('/api/reports/members',methods=['GET','POST'])

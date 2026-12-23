@@ -193,15 +193,37 @@ class PhysicalReleaseRecordTests(unittest.TestCase):
             _payment_is_test_only=lambda r: (r.payment_method or "").upper().startswith("PAYMONGO_TEST"),
             serialize_request=lambda r: {"id": r.id, "status": r.status},
         )
+        # Real proof-of-pickup saver, writing to a temporary folder instead of the bucket.
+        import os
+        import tempfile
+        from types import SimpleNamespace as NS
+        from werkzeug.utils import secure_filename
+        from church_backend.upload_checks import document_matches
+        folder = tempfile.mkdtemp()
+        self.saved = []
+        scope.update(os=os, secure_filename=secure_filename, document_matches=document_matches,
+                     PICKUP_PROOF_MAX_BYTES=10 * 1024 * 1024,
+                     PICKUP_PROOF_TYPES={".jpg": "image/jpeg", ".png": "image/png", ".pdf": "application/pdf"},
+                     backend_storage_path=lambda rel: os.path.join(folder, rel),
+                     private_uploads=NS(preserve=lambda rel, phys: self.saved.append(rel)))
+        load_function("_pickup_proof_relative", scope)
+        load_function("_save_pickup_proof", scope)
         load_function("_valid_person_name", scope)
         load_function("_physical_release_record", scope)
         self.update = load_function("api_update_request_status", scope)
 
-    def release(self, **body):
+    PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+    def release(self, proof=("proof.png", PNG), **body):
+        """Record pickup the way the Staff form sends it: multipart with the proof file."""
+        from io import BytesIO
         payload = {"status": "Released", "releasedToName": "Maria Halimbawa",
                    "releasedToRelationship": "Requester", "idChecked": True}
         payload.update(body)
-        with self.app.test_request_context(json=payload):
+        form = {k: ("true" if v is True else "false" if v is False else str(v)) for k, v in payload.items()}
+        if proof:
+            form["proof"] = (BytesIO(proof[1]), proof[0])
+        with self.app.test_request_context(method="PATCH", data=form, content_type="multipart/form-data"):
             from flask import g
             g.user_role, g.user_id, g.user_email = "STAFF", 3, "office@example.invalid"
             return self.update(42)
@@ -220,6 +242,15 @@ class PhysicalReleaseRecordTests(unittest.TestCase):
                 self.assertEqual(request_row.status, "Ready")
                 self.assertIsNone(release_row)
 
+    def test_release_requires_a_real_proof_of_pickup_file(self):
+        for proof in [None, ("proof.exe", self.PNG), ("proof.png", b"not an image"), ("proof.pdf", self.PNG)]:
+            with self.subTest(proof=proof and proof[0]):
+                self.assertEqual(status(self.release(proof=proof)), 400)
+                request_row, release_row = self.stored()
+                self.assertEqual(request_row.status, "Ready")
+                self.assertIsNone(release_row)
+        self.assertEqual(self.saved, [])
+
     def test_release_records_who_received_the_paper(self):
         self.assertEqual(status(self.release(releasedToName="  Jose   Halimbawa ",
                                              releasedToRelationship="Authorized representative")), 200)
@@ -231,6 +262,8 @@ class PhysicalReleaseRecordTests(unittest.TestCase):
         self.assertEqual(release_row.released_by, "office@example.invalid")
         audit = self.models.AuditLog.query.order_by(self.models.AuditLog.id.desc()).first()
         self.assertIn("ID checked", audit.action)
+        self.assertIn("proof of pickup uploaded", audit.action)
+        self.assertEqual(self.saved, ["uploads/releases/request_42/pickup_proof.png"])
         self.assertEqual(status(self.release()), 400, "a released request cannot be released twice")
 
     def test_test_payment_cannot_release(self):

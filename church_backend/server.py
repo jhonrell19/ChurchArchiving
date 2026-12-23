@@ -3388,7 +3388,13 @@ def api_update_request_status(request_id):
         if not staff_can_access_request(cert_request):
             return {"error": "Forbidden"}, 403
 
-        data = request.get_json(silent=True) or {}
+        if (request.content_type or "").startswith("multipart/form-data"):
+            # Record pickup sends its fields with the proof-of-pickup file.
+            data = {key: request.form.get(key) for key in
+                    ("status", "remarks", "releasedToName", "releasedToRelationship", "releaseNotes")}
+            data["idChecked"] = request.form.get("idChecked") == "true"
+        else:
+            data = request.get_json(silent=True) or {}
         status = data.get("status")
         remarks = data.get("remarks")
 
@@ -3433,6 +3439,10 @@ def api_update_request_status(request_id):
             release_record, release_error = _physical_release_record(cert_request, data)
             if release_error:
                 return {"error": release_error}, 400
+            proof_error = _save_pickup_proof(cert_request, request.files.get("proof"))
+            if proof_error:
+                db.session.rollback()
+                return {"error": proof_error}, 400
 
         if status == "Ready" and not cert_request.matched_document_id:
             return {"error": "Verify the archive record before marking it ready for pickup."}, 400
@@ -3450,7 +3460,7 @@ def api_update_request_status(request_id):
         if status == "Released":
             db.session.add(release_record)
             action = (f"Released request #{cert_request.id} at the parish office to "
-                      f"{release_record.released_to_relationship.lower()}; ID checked")
+                      f"{release_record.released_to_relationship.lower()}; ID checked; proof of pickup uploaded")
         log = AuditLog(
             user=getattr(g, "user_email", None) or "Admin",
             action=action,
@@ -3476,6 +3486,50 @@ def api_update_request_status(request_id):
 
 
 RELEASE_RELATIONSHIPS = ("Requester", "Authorized representative", "Parent or guardian")
+PICKUP_PROOF_MAX_BYTES = 10 * 1024 * 1024
+PICKUP_PROOF_TYPES = {".jpg": "image/jpeg", ".png": "image/png", ".pdf": "application/pdf"}
+
+
+def _pickup_proof_relative(request_id, extension):
+    return f"uploads/releases/request_{int(request_id)}/pickup_proof{extension}"
+
+
+def _save_pickup_proof(cert_request, file):
+    """Store the photo/scan of the signed claim slip or the recipient's ID that
+    Staff attach when recording the pickup. Returns an error message or None."""
+    if not file or not file.filename:
+        return "Upload a photo or scan of the signed claim slip or the recipient's ID before recording the pickup."
+    extension = os.path.splitext(secure_filename(file.filename))[1].lower()
+    extension = ".jpg" if extension == ".jpeg" else extension
+    if extension not in PICKUP_PROOF_TYPES:
+        return "Proof of pickup must be a JPG, PNG or PDF file."
+    data = file.read(PICKUP_PROOF_MAX_BYTES + 1)
+    if not data:
+        return "The proof of pickup file is empty."
+    if len(data) > PICKUP_PROOF_MAX_BYTES:
+        return "Proof of pickup must be 10 MB or smaller."
+    if not document_matches(extension, data[:16]):
+        return "The proof of pickup file is not a real JPG, PNG or PDF."
+    relative = _pickup_proof_relative(cert_request.id, extension)
+    physical = backend_storage_path(relative)
+    os.makedirs(os.path.dirname(physical), exist_ok=True)
+    with open(physical, "wb") as out:
+        out.write(data)
+    private_uploads.preserve(relative, physical)
+    return None
+
+
+def _pickup_proof_path(request_id):
+    for extension in PICKUP_PROOF_TYPES:
+        relative = _pickup_proof_relative(request_id, extension)
+        if private_uploads.enabled():
+            found = db.session.execute(text("SELECT 1 FROM parish_private.upload_object WHERE logical_path=:p"),
+                                       {"p": relative}).first()
+        else:
+            found = os.path.isfile(backend_storage_path(relative))
+        if found:
+            return relative
+    return None
 
 
 def _valid_person_name(name):
@@ -3878,6 +3932,7 @@ def api_request_release_record(request_id):
         return {"recorded": False}, 200
     return {
         "recorded": True,
+        "hasProof": _pickup_proof_path(request_id) is not None,
         "releasedToName": record.released_to_name,
         "releasedToRelationship": record.released_to_relationship,
         "idChecked": record.id_checked,
@@ -3885,6 +3940,28 @@ def api_request_release_record(request_id):
         "releasedBy": record.released_by,
         "releasedAt": record.released_at.isoformat() if record.released_at else None,
     }, 200
+
+
+@app.route("/api/requests/<int:request_id>/release-proof", methods=["GET"])
+def api_request_release_proof(request_id):
+    """Staff view of the proof of pickup attached when the certificate was released."""
+    denied = require_roles("STAFF")
+    if denied:
+        return denied
+    cert_request = db.session.get(CertificateRequest, request_id)
+    if not cert_request:
+        return {"error": "Request not found."}, 404
+    if not staff_can_access_request(cert_request):
+        return {"error": "Forbidden"}, 403
+    relative = _pickup_proof_path(request_id)
+    physical = readable_upload(relative) if relative else None
+    if not physical or not os.path.isfile(physical):
+        return {"error": "No proof of pickup was uploaded for this request."}, 404
+    extension = os.path.splitext(relative)[1]
+    response = send_file(physical, mimetype=PICKUP_PROOF_TYPES[extension], as_attachment=False,
+                         download_name=f"IFI-REQ-{request_id:04d}-proof-of-pickup{extension}")
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @app.route("/download/<path:filepath>")

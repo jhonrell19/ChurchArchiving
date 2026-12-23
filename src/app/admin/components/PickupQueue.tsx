@@ -1,4 +1,5 @@
 'use client'
+import { formatFullDate } from '@/lib/fullDate'
 import { useCallback, useEffect, useState } from 'react'
 import { isConfirmedCertificatePayment } from '@/lib/certificatePayment'
 
@@ -19,8 +20,7 @@ const label = (type: string) =>
 const code = (id: number) => 'IFI-REQ-' + String(id).padStart(4, '0')
 const since = (iso?: string | null) => {
   if (!iso) return ''
-  const when = new Date(/(?:Z|[+-]\d{2}:\d{2})$/i.test(iso) ? iso : iso + 'Z')
-  return new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(when)
+  return formatFullDate(iso)
 }
 
 /**

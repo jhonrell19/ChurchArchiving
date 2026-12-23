@@ -14,6 +14,8 @@ export default function ReportView({ officeHome, supervisor }: { officeHome: str
   const [rows, setRows] = useState<Row[]>([])
   const [state, setState] = useState('Loading report…')
   const [refresh, setRefresh] = useState(0)
+  // Exports hold one thing: the monthly summary or the request list.
+  const [part, setPart] = useState<'summary' | 'list'>('summary')
   const endpoint = '/api/backend/api/reports/certificates?' + query
   useEffect(() => {
     const controller = new AbortController()
@@ -48,14 +50,20 @@ export default function ReportView({ officeHome, supervisor }: { officeHome: str
       <label>Certificate<select name="type"><option value="">All types</option>{types.map(t => <option key={t} value={t}>{t[0].toUpperCase() + t.slice(1)}</option>)}</select></label>
       <label>Channel<select name="channel"><option value="">All channels</option><option value="online">Online</option><option value="walk_in">Walk-in</option></select></label>
       <label>Status<select name="status"><option value="">All statuses</option>{['Pending','Approved','Rejected','Ready','Released'].map(s => <option key={s}>{s}</option>)}</select></label>
-      <label>Payment<select name="method"><option value="">All methods</option><option value="CASH">Cash</option><option value="QRPH_VERIFIED">QR Ph · Staff-verified</option><option value="PAYMONGO_LIVE">PayMongo checkout</option></select></label>
+      <label>Payment<select name="method"><option value="">All methods</option><option value="CASH">Cash</option><option value="PAYPAL_LIVE">PayPal</option></select></label>
     </form>
     {state ? <p role="status">{state}</p> : <>
       <section className="parish-metrics"><div>Requests<strong>{rows.reduce((v,r) => v+r.requests,0)}</strong></div><div>Collected<strong>{money.format(rows.reduce((v,r) => v+r.collected,0))}</strong></div></section>
       {rows.length ? <>
         <ReportChart title={chartTitle} currency={byPayment} values={Array.from(categories,([label,value])=>({label,value}))}/>
         <h2>Breakdown</h2>
-        <p><a href={endpoint+'&format=pdf'}>Download PDF</a> · <a href={endpoint+'&format=xlsx'}>Download Excel</a></p>
+        <div className="parish-filters" role="group" aria-label="Export">
+          <label>Export<select value={part} onChange={e => setPart(e.target.value === 'list' ? 'list' : 'summary')}>
+            <option value="summary">Monthly summary</option>
+            <option value="list">Request list only</option>
+          </select></label>
+          <p className="self-end"><a href={endpoint+'&part='+part+'&format=pdf'}>Download PDF</a> · <a href={endpoint+'&part='+part+'&format=xlsx'}>Download Excel</a></p>
+        </div>
         <div className="overflow-x-auto"><table><thead><tr>{['Month','Certificate','Channel','Status','Requests','Collected'].map(c => <th key={c}>{c}</th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={[r.month,r.type,r.channel,r.status].join('|')}><td>{r.month}</td><td>{r.type}</td><td>{CHANNELS[r.channel] ?? r.channel}</td><td>{r.status}</td><td>{r.requests}</td><td>{money.format(r.collected)}</td></tr>)}</tbody></table></div>
       </> : <p>No requests match these filters.</p>}

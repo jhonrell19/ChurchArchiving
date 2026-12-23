@@ -1,8 +1,10 @@
 """PDF and Excel exports for the certificate activity report.
 
-Both files carry the same content: a parish letterhead, the date range and
-filters, summary totals, the monthly summary table with a totals row, and a
-per-request detail list (reference numbers only, no personal names).
+Staff choose what to export (part):
+- "summary": parish letterhead, date range and filters, totals and the monthly
+  summary table with a totals row. This is the default; it has no request list.
+- "list": only the per-request list (reference numbers, no personal names).
+PDF and Excel carry the same content for the same part.
 """
 from datetime import datetime
 from io import BytesIO
@@ -11,6 +13,7 @@ WINE = "783645"
 BLUSH = "F4EEF0"
 INK = "34292A"
 PARISH = "Iglesia Filipina Independiente - Maragondon, Cavite"
+PARTS = ("summary", "list")
 SUMMARY_COLUMNS = ["Month", "Certificate", "Channel", "Status", "Requests", "Collected (PHP)"]
 DETAIL_COLUMNS = ["Reference", "Date (PHT)", "Certificate", "Channel", "Status", "Payment", "Method", "Collected (PHP)"]
 CHANNELS = {"online": "Online", "walk_in": "Walk-in", "imported": "Imported"}
@@ -36,7 +39,7 @@ def _filters_text(filters):
     return "; ".join(parts) if parts else "None"
 
 
-def build_xlsx(heading, start, end, rows, details, filters, generated=None):
+def build_xlsx(heading, start, end, rows, details, filters, generated=None, part="summary"):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter
@@ -63,58 +66,63 @@ def build_xlsx(heading, start, end, rows, details, filters, generated=None):
             cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         return header_row
 
-    # Sheet 1: monthly summary with totals and a by-certificate breakdown.
-    summary = workbook.active
-    summary.title = "Summary"
-    header_row = sheet_with_header(summary, "Certificate activity", SUMMARY_COLUMNS)
-    for index, r in enumerate(rows):
-        summary.append([r["month"], r["type"].title(), _label(r["channel"], CHANNELS), r["status"], r["requests"], r["collected"]])
-        row = summary[summary.max_row]
-        for cell in row:
-            cell.border = Border(bottom=thin)
-            if index % 2:
-                cell.fill = band_fill
-        row[5].number_format = peso
-    first_data, last_data = header_row + 1, summary.max_row
-    summary.append(["Total", None, None, None,
-                    f"=SUM(E{first_data}:E{last_data})" if rows else 0,
-                    f"=SUM(F{first_data}:F{last_data})" if rows else 0])
-    for cell in summary[summary.max_row]:
-        cell.font = Font(bold=True, color=WINE)
-        cell.border = Border(top=Side(style="medium", color=WINE))
-    summary[summary.max_row][5].number_format = peso
-    if rows:
-        summary.auto_filter.ref = f"A{header_row}:F{last_data}"
-    _, _, by_type = summarize(rows)
-    summary.append([])
-    summary.append(["Requests by certificate"])
-    summary[summary.max_row][0].font = Font(bold=True, color=WINE)
-    for kind, count in sorted(by_type.items()):
-        summary.append([kind.title(), None, None, None, count])
-    for column, width in zip("ABCDEF", (12, 16, 12, 14, 12, 18)):
-        summary.column_dimensions[column].width = width
-    summary.freeze_panes = f"A{header_row + 1}"
+    sheets = []
+    if part == "list":
+        workbook.remove(workbook.active)
+    else:
+      summary = workbook.active
+      summary.title = "Summary"
+      header_row = sheet_with_header(summary, "Certificate activity", SUMMARY_COLUMNS)
+      for index, r in enumerate(rows):
+          summary.append([r["month"], r["type"].title(), _label(r["channel"], CHANNELS), r["status"], r["requests"], r["collected"]])
+          row = summary[summary.max_row]
+          for cell in row:
+              cell.border = Border(bottom=thin)
+              if index % 2:
+                  cell.fill = band_fill
+          row[5].number_format = peso
+      first_data, last_data = header_row + 1, summary.max_row
+      summary.append(["Total", None, None, None,
+                      f"=SUM(E{first_data}:E{last_data})" if rows else 0,
+                      f"=SUM(F{first_data}:F{last_data})" if rows else 0])
+      for cell in summary[summary.max_row]:
+          cell.font = Font(bold=True, color=WINE)
+          cell.border = Border(top=Side(style="medium", color=WINE))
+      summary[summary.max_row][5].number_format = peso
+      if rows:
+          summary.auto_filter.ref = f"A{header_row}:F{last_data}"
+      _, _, by_type = summarize(rows)
+      summary.append([])
+      summary.append(["Requests by certificate"])
+      summary[summary.max_row][0].font = Font(bold=True, color=WINE)
+      for kind, count in sorted(by_type.items()):
+          summary.append([kind.title(), None, None, None, count])
+      for column, width in zip("ABCDEF", (12, 16, 12, 14, 12, 18)):
+          summary.column_dimensions[column].width = width
+      summary.freeze_panes = f"A{header_row + 1}"
+      sheets.append(summary)
 
-    # Sheet 2: one line per request.
-    detail = workbook.create_sheet("Requests")
-    header_row = sheet_with_header(detail, "Request list", DETAIL_COLUMNS)
-    for index, d in enumerate(details):
-        detail.append([d["reference"], d["date"], d["type"].title(), _label(d["channel"], CHANNELS), d["status"],
-                       d["payment"], _label(d["method"], METHODS), d["collected"]])
-        row = detail[detail.max_row]
-        row[0].data_type = "s"
-        for cell in row:
-            cell.border = Border(bottom=thin)
-            if index % 2:
-                cell.fill = band_fill
-        row[7].number_format = peso
-    if details:
-        detail.auto_filter.ref = f"A{header_row}:{get_column_letter(len(DETAIL_COLUMNS))}{detail.max_row}"
-    for column, width in zip("ABCDEFGH", (15, 18, 14, 11, 12, 11, 15, 16)):
-        detail.column_dimensions[column].width = width
-    detail.freeze_panes = f"A{header_row + 1}"
+    if part == "list":
+      detail = workbook.create_sheet("Requests")
+      header_row = sheet_with_header(detail, "Request list", DETAIL_COLUMNS)
+      for index, d in enumerate(details):
+          detail.append([d["reference"], d["date"], d["type"].title(), _label(d["channel"], CHANNELS), d["status"],
+                         d["payment"], _label(d["method"], METHODS), d["collected"]])
+          row = detail[detail.max_row]
+          row[0].data_type = "s"
+          for cell in row:
+              cell.border = Border(bottom=thin)
+              if index % 2:
+                  cell.fill = band_fill
+          row[7].number_format = peso
+      if details:
+          detail.auto_filter.ref = f"A{header_row}:{get_column_letter(len(DETAIL_COLUMNS))}{detail.max_row}"
+      for column, width in zip("ABCDEFGH", (15, 18, 14, 11, 12, 11, 15, 16)):
+          detail.column_dimensions[column].width = width
+      detail.freeze_panes = f"A{header_row + 1}"
+      sheets.append(detail)
 
-    for sheet in (summary, detail):
+    for sheet in sheets:
         sheet.page_setup.orientation = "landscape"
         sheet.page_setup.fitToWidth = 1
         sheet.sheet_properties.pageSetUpPr.fitToPage = True
@@ -125,7 +133,7 @@ def build_xlsx(heading, start, end, rows, details, filters, generated=None):
     return output
 
 
-def build_pdf(heading, start, end, rows, details, filters, generated=None):
+def build_pdf(heading, start, end, rows, details, filters, generated=None, part="summary"):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -158,7 +166,7 @@ def build_pdf(heading, start, end, rows, details, filters, generated=None):
 
     story = [
         Paragraph(PARISH, sub),
-        Paragraph(f"Certificate activity - {heading}", title),
+        Paragraph(f"{'Request list' if part == 'list' else 'Certificate activity'} - {heading}", title),
         Paragraph(f"Period: <b>{start}</b> to <b>{end}</b> &nbsp;&nbsp; Filters: {_filters_text(filters)}", sub),
         Spacer(1, 4 * mm),
     ]
@@ -171,16 +179,16 @@ def build_pdf(heading, start, end, rows, details, filters, generated=None):
         ("FONTNAME", (0, 1), (-1, 1), "Helvetica-Bold"), ("FONTSIZE", (0, 1), (1, 1), 16), ("TEXTCOLOR", (0, 1), (-1, 1), wine),
         ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#E5D6DA")), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
     ]))
-    story += [cards, Paragraph("Monthly summary", section)]
-    data = [SUMMARY_COLUMNS] + [[r["month"], r["type"].title(), _label(r["channel"], CHANNELS), r["status"],
-                                 str(r["requests"]), money(r["collected"])] for r in rows]
-    data.append(["Total", "", "", "", str(total_requests), money(total_collected)])
-    summary_table = Table(data, repeatRows=1, colWidths=[30 * mm, 40 * mm, 35 * mm, 35 * mm, 30 * mm, 45 * mm], hAlign="LEFT")
-    summary_table.setStyle(table_style(True))
-    summary_table.setStyle(TableStyle([("ALIGN", (4, 0), (5, -1), "RIGHT")]))
-    story.append(summary_table)
-    story.append(Paragraph("Request list", section))
-    if details:
+    if part != "list":
+        story += [cards, Paragraph("Monthly summary", section)]
+        data = [SUMMARY_COLUMNS] + [[r["month"], r["type"].title(), _label(r["channel"], CHANNELS), r["status"],
+                                     str(r["requests"]), money(r["collected"])] for r in rows]
+        data.append(["Total", "", "", "", str(total_requests), money(total_collected)])
+        summary_table = Table(data, repeatRows=1, colWidths=[30 * mm, 40 * mm, 35 * mm, 35 * mm, 30 * mm, 45 * mm], hAlign="LEFT")
+        summary_table.setStyle(table_style(True))
+        summary_table.setStyle(TableStyle([("ALIGN", (4, 0), (5, -1), "RIGHT")]))
+        story.append(summary_table)
+    if part == "list" and details:
         detail_data = [DETAIL_COLUMNS] + [[d["reference"], d["date"], d["type"].title(), _label(d["channel"], CHANNELS),
                                            d["status"], d["payment"], _label(d["method"], METHODS), money(d["collected"])]
                                           for d in details]
@@ -189,10 +197,11 @@ def build_pdf(heading, start, end, rows, details, filters, generated=None):
         detail_table.setStyle(table_style(False))
         detail_table.setStyle(TableStyle([("ALIGN", (7, 0), (7, -1), "RIGHT")]))
         story.append(detail_table)
-    else:
+    elif part == "list":
         story.append(Paragraph("No requests in this period.", sub))
     story += [Spacer(1, 4 * mm), Paragraph(
-        "Collected amounts include only verified payments (cash, live PayMongo, staff-verified QR Ph, live PayPal). "
+        "Collected amounts include only verified payments: cash receipts and live PayPal payments "
+        "(older verified QR Ph and PayMongo payments are also counted). "
         "Test and unpaid requests count as requests with PHP 0 collected.", sub)]
 
     def decorate(canvas, doc):
@@ -210,6 +219,6 @@ def build_pdf(heading, start, end, rows, details, filters, generated=None):
     output = BytesIO()
     SimpleDocTemplate(output, pagesize=landscape(A4), leftMargin=15 * mm, rightMargin=15 * mm,
                       topMargin=15 * mm, bottomMargin=15 * mm,
-                      title=f"Certificate activity {start} to {end}").build(story, onFirstPage=decorate, onLaterPages=decorate)
+                      title=f"{'Request list' if part == 'list' else 'Certificate activity'} {start} to {end}").build(story, onFirstPage=decorate, onLaterPages=decorate)
     output.seek(0)
     return output

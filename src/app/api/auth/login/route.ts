@@ -13,7 +13,7 @@ import {
   STAFF_SESSION_MAX_AGE_SECONDS,
 } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
-import { MFA_PENDING_COOKIE, MFA_PENDING_MAX_AGE, issueStaffMfaChallenge, mfaKeyConfigured } from '@/lib/staffMfa'
+import { MFA_PENDING_COOKIE, MFA_PENDING_MAX_AGE, issueStaffMfaChallenge, mfaKeyConfigured, staffMfaDisabled } from '@/lib/staffMfa'
 import { normalizeEmail, normalizePhone, PH_PHONE_RE, toE164PhilippinePhone } from '@/lib/validation'
 import { loginAllowed, loginFailed, loginSucceeded, mfaAllowed } from '@/lib/loginThrottle'
 
@@ -93,8 +93,9 @@ export async function POST(req: Request) {
       )
     }
 
-    // Password alone must NEVER grant staff a full browser session.
-    if (user.role !== 'USER') {
+    // Password alone must not grant staff a full browser session, unless the server
+    // owner has switched authenticator codes off (STAFF_MFA_MODE=off, demo data only).
+    if (user.role !== 'USER' && !staffMfaDisabled()) {
       if (!mfaKeyConfigured()) {
         return NextResponse.json({ message: 'Staff MFA is not configured on this server. Contact the system administrator.' }, { status: 503 })
       }

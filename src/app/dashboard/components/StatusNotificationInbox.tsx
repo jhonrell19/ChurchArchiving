@@ -1,5 +1,6 @@
 'use client'
 
+import { formatFullDate } from '@/lib/fullDate'
 import { useCallback, useEffect, useState } from 'react'
 
 type Notice = {
@@ -29,10 +30,7 @@ export default function StatusNotificationInbox() {
   }, [])
   useEffect(() => { void load() }, [load])
   if (!enabled && !error) return null
-  const format = (iso: string) => new Intl.DateTimeFormat('en-PH', {
-    timeZone: 'Asia/Manila', month: 'short', day: 'numeric', year: 'numeric',
-    hour: 'numeric', minute: '2-digit',
-  }).format(new Date(iso))
+  const format = (iso: string) => formatFullDate(iso)
   return (
     <section aria-label="Parish status messages" className="mb-6 rounded-2xl border border-emerald-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">

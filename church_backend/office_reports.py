@@ -30,6 +30,10 @@ def certificate_report():
     fmt = request.args.get("format", "json")
     if fmt not in {"json", "pdf", "xlsx"}:
         return {"error": "Unknown export format."}, 400
+    # Exports hold either the monthly summary or the request list, never both.
+    part = request.args.get("part", "summary")
+    if part not in {"summary", "list"}:
+        return {"error": "Choose what to export: summary or list."}, 400
     basis = request.args.get("basis", "created")
     if basis not in {"created", "paid"}:
         return {"error": "Unknown report date basis."}, 400
@@ -75,17 +79,18 @@ def certificate_report():
                     date=(when + timedelta(hours=8)).strftime("%Y-%m-%d %H:%M") if when else "",
                     type=t or "", channel=c or "online", status=st or "", payment=ps or "",
                     method=(pm or "").upper(), collected=int(amount or 0))
-               for rid, when, t, c, st, ps, pm, amount in detail_query.order_by(timestamp, Record.id).limit(5000)]
+               for rid, when, t, c, st, ps, pm, amount in detail_query.order_by(timestamp, Record.id).limit(5000)
+               ] if part == "list" else []
     from report_exports import build_pdf, build_xlsx
     generated = datetime.now(PARISH_TZ).replace(tzinfo=None)
     if fmt == "xlsx":
-        output = build_xlsx(heading, start, end, rows, details, filters, generated)
+        output = build_xlsx(heading, start, end, rows, details, filters, generated, part)
         mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     else:
-        output = build_pdf(heading, start, end, rows, details, filters, generated)
+        output = build_pdf(heading, start, end, rows, details, filters, generated, part)
         mime = "application/pdf"
     output.seek(0)
-    response = send_file(output, mimetype=mime, as_attachment=True, download_name=f"certificate-activity-{start}-{end}.{fmt}")
+    response = send_file(output, mimetype=mime, as_attachment=True, download_name=f"{'certificate-request-list' if part == 'list' else 'certificate-monthly-summary'}-{start}-{end}.{fmt}")
     response.headers["Cache-Control"] = "private, no-store"
     return response
 

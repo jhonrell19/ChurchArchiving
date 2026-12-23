@@ -1,5 +1,6 @@
 'use client'
 
+import { formatFullDate, formatFullDay } from '@/lib/fullDate'
 import { useFeedback } from '@/components/ui/FeedbackProvider'
 import RequestDetails from '@/components/RequestDetails'
 import RequestTracking, { type RequestWorkflowStep } from '@/components/RequestTracking'
@@ -10,7 +11,7 @@ import QrphReviewPanel, { type QrphClaim } from './QrphReviewPanel'
 import TestPaymentReconciliationPanel from './TestPaymentReconciliationPanel'
 import WalkInRequestForm from './WalkInRequestForm'
 import ReleaseRecordSummary, {
-  EMPTY_RELEASE_FORM, RELEASE_RELATIONSHIPS, type ReleaseForm, type ReleaseRelationship,
+  EMPTY_RELEASE_FORM, RELEASE_RELATIONSHIPS, type ReleaseForm, type ReleaseRelationship, PICKUP_PROOF_MAX_MB,
 } from './ReleaseRecordSummary'
 
 import { useEffect, useRef, useState } from 'react'
@@ -349,6 +350,14 @@ export default function RequestsPage({ readOnly = false }: Props) {
         toast.warning("Check the recipient's ID before releasing the certificate.")
         return
       }
+      if (!form.proof) {
+        toast.warning("Upload a photo or scan of the signed claim slip or the recipient's ID first.")
+        return
+      }
+      if (form.proof.size > PICKUP_PROOF_MAX_MB * 1024 * 1024) {
+        toast.warning(`Proof of pickup must be ${PICKUP_PROOF_MAX_MB} MB or smaller.`)
+        return
+      }
     }
 
     const remarks =
@@ -362,15 +371,22 @@ export default function RequestsPage({ readOnly = false }: Props) {
 
     try {
       setBusyId(item.id)
-      const res = await fetch(`/api/backend/api/requests/${item.id}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(status === 'Released'
-          ? { status, remarks, releasedToName: releaseForm(item.id).name.trim(),
-              releasedToRelationship: releaseForm(item.id).relationship,
-              idChecked: releaseForm(item.id).idChecked }
-          : { status, remarks }),
-      })
+      let init: RequestInit
+      if (status === 'Released') {
+        // Pickup is sent with the proof-of-pickup file in one request.
+        const form = releaseForm(item.id)
+        const body = new FormData()
+        body.append('status', status)
+        if (remarks) body.append('remarks', remarks)
+        body.append('releasedToName', form.name.trim())
+        body.append('releasedToRelationship', form.relationship)
+        body.append('idChecked', form.idChecked ? 'true' : 'false')
+        if (form.proof) body.append('proof', form.proof)
+        init = { method: 'PATCH', body }
+      } else {
+        init = { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, remarks }) }
+      }
+      const res = await fetch(`/api/backend/api/requests/${item.id}/status`, init)
       const data = await res.json().catch(() => ({}))
 
       if (!res.ok) {
@@ -625,7 +641,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
                       </span>
                       <span className="block font-body text-slate-500 text-sm mt-0.5">
                         {toDisplayType(item.sacramentType)}
-                        {item.createdAt ? ` · Submitted ${item.createdAt.slice(0, 10)}` : ''}
+                        {item.createdAt ? ` · Submitted ${formatFullDay(item.createdAt)}` : ''}
                       </span>
                     </span>
                   </span>
@@ -968,6 +984,15 @@ export default function RequestsPage({ readOnly = false }: Props) {
                                       onChange={event => setReleaseField(item.id, { idChecked: event.target.checked })} />
                                     I checked the recipient&apos;s valid ID{releaseForm(item.id).relationship === 'Authorized representative' ? ' and authorization letter' : ''}
                                   </label>
+                                  <label className="block text-[15px] text-slate-800">
+                                    Proof of pickup (required)
+                                    <input type="file" accept=".jpg,.jpeg,.png,.pdf"
+                                      className="mt-1 block w-full rounded-lg border border-slate-300 p-2 text-[15px]"
+                                      onChange={event => setReleaseField(item.id, { proof: event.target.files?.[0] ?? null })} />
+                                    <span className="mt-1 block text-sm text-slate-600">
+                                      Photo or scan of the signed claim slip or the recipient&apos;s ID. JPG, PNG or PDF, up to {PICKUP_PROOF_MAX_MB} MB.
+                                    </span>
+                                  </label>
                                   <button type="button" className="portal-primary-btn min-h-11" disabled={isBusy}
                                     onClick={() => void updateStatus(item, 'Released')}>Record pickup</button>
                                 </fieldset>
@@ -989,7 +1014,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
                                   {item.history.map((event, i) => (
                                     <li key={i}>
                                       <strong>{event.status}</strong>
-                                      <span className="ml-2">{new Date(event.at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })}</span>
+                                      <span className="ml-2">{formatFullDate(event.at)}</span>
                                     </li>
                                   ))}
                                 </ol>

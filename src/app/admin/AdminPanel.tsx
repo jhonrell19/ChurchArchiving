@@ -16,6 +16,7 @@ export default function AdminPanel({accountEmail,initialPage="dashboard",manageP
   const label=ADMIN_NAV.find(item=>item.id===page)?.label||'Administrator'
   const links=[
     ...(manageStaff?[{href:'/admin/staff',text:'Church Staff accounts',icon:'ti-users'}]:[]),
+    ...(manageStaff?[{href:'/admin/fraud-reports',text:'Suspected fraud reports',icon:'ti-alert-triangle'}]:[]),
     ...(membershipApprovalOn?[{href:'/admin/member-approvals',text:'Membership approvals',icon:'ti-user-check'}]:[]),
     {href:'/office-reports',text:'Reports and exports',icon:'ti-chart-bar'},
   ]

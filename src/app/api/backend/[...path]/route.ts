@@ -32,6 +32,11 @@ function isAllowed(role: Role, method: string, path: string) {
   }
 
   if (/^api\/requests\/\d+\/identity-proof$/.test(path)) return m === 'GET' && ['STAFF'].includes(role)
+  // Recipient verification at pickup and fraud reports (Flask re-checks roles and scope).
+  if (/^api\/requests\/\d+\/verification$/.test(path)) return m === 'GET' && role === 'STAFF'
+  if (/^api\/requests\/\d+\/(verify-recipient|fraud-report)$/.test(path)) return m === 'POST' && role === 'STAFF'
+  if (path === 'api/fraud-reports') return m === 'GET' && role === 'ADMIN'
+  if (/^api\/fraud-reports\/\d+$/.test(path)) return m === 'PATCH' && role === 'ADMIN'
   if (/^api\/requests\/\d+\/payment-result$/.test(path)) return m === 'POST' && role === 'USER'
   if (path === 'api/appointments') return m === 'GET' || m === 'POST'
   if (path === 'api/claims') return m === 'GET' || (m === 'POST' && role === 'USER')

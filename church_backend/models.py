@@ -335,6 +335,48 @@ class CertificateRelease(db.Model):
     released_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
 
 
+class CertificateIdClaim(db.Model):
+    """ID the requester said they will present at pickup. Only the type, the last 4
+    characters and an HMAC of the full number are kept (append-only trigger in
+    deploy/migrations/20261223_recipient_verification.sql)."""
+    request_id = db.Column(db.Integer, db.ForeignKey("certificate_request.id"), primary_key=True)
+    id_type = db.Column(db.Text, nullable=False)
+    id_last4 = db.Column(db.Text, nullable=False)
+    id_hash = db.Column(db.Text, nullable=False)
+    created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
+
+
+class CertificateReleaseVerification(db.Model):
+    """One Staff ID check at the counter, passed or failed. Never edited."""
+    id = db.Column(db.BigInteger().with_variant(db.Integer, "sqlite"), primary_key=True)
+    request_id = db.Column(db.Integer, db.ForeignKey("certificate_request.id"), nullable=False)
+    recipient_role = db.Column(db.Text, nullable=False)
+    name_on_id = db.Column(db.Text, nullable=False)
+    id_type = db.Column(db.Text, nullable=False)
+    id_last4 = db.Column(db.Text, nullable=False)
+    id_expiry = db.Column(db.Date)
+    philsys_result = db.Column(db.Text)
+    passed = db.Column(db.Boolean, nullable=False)
+    checks = db.Column(db.JSON, nullable=False)
+    verified_by = db.Column(db.Text, nullable=False)
+    verified_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
+
+
+class CertificateFraudReport(db.Model):
+    """Suspected fraud at pickup. An Open report blocks release until the Main
+    Administrator resolves it; reports are never deleted."""
+    id = db.Column(db.BigInteger().with_variant(db.Integer, "sqlite"), primary_key=True)
+    request_id = db.Column(db.Integer, db.ForeignKey("certificate_request.id"), nullable=False)
+    reason = db.Column(db.Text, nullable=False)
+    details = db.Column(db.Text, nullable=False)
+    reported_by = db.Column(db.Text, nullable=False)
+    reported_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
+    status = db.Column(db.Text, nullable=False, default="Open")
+    resolution = db.Column(db.Text)
+    resolved_by = db.Column(db.Text)
+    resolved_at = db.Column(db.DateTime(timezone=True))
+
+
 class CertificateStatusHistory(db.Model):
     id = db.Column(db.BigInteger, primary_key=True)
     request_id = db.Column(db.Integer, db.ForeignKey("certificate_request.id"), nullable=False)

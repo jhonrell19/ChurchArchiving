@@ -10,8 +10,9 @@ import CashReceiptPanel from './CashReceiptPanel'
 import QrphReviewPanel, { type QrphClaim } from './QrphReviewPanel'
 import TestPaymentReconciliationPanel from './TestPaymentReconciliationPanel'
 import WalkInRequestForm from './WalkInRequestForm'
+import RecipientVerification from './RecipientVerification'
 import ReleaseRecordSummary, {
-  EMPTY_RELEASE_FORM, RELEASE_RELATIONSHIPS, type ReleaseForm, type ReleaseRelationship, PICKUP_PROOF_MAX_MB,
+  EMPTY_RELEASE_FORM, type ReleaseForm, PICKUP_PROOF_MAX_MB,
 } from './ReleaseRecordSummary'
 
 import { useEffect, useRef, useState } from 'react'
@@ -163,6 +164,8 @@ export default function RequestsPage({ readOnly = false }: Props) {
   // Who physically receives the signed, dry-sealed certificate at the counter.
   const [releaseForms, setReleaseForms] = useState<Record<number, ReleaseForm>>({})
   const releaseForm = (id: number): ReleaseForm => releaseForms[id] ?? EMPTY_RELEASE_FORM
+  // Requests whose recipient passed the server-side ID check (Verify recipient).
+  const [idUnlocked, setIdUnlocked] = useState<Record<number, boolean>>({})
   const setReleaseField = (id: number, patch: Partial<ReleaseForm>) =>
     setReleaseForms(current => ({ ...current, [id]: { ...(current[id] ?? EMPTY_RELEASE_FORM), ...patch } }))
 
@@ -342,12 +345,8 @@ export default function RequestsPage({ readOnly = false }: Props) {
         return
       }
       const form = releaseForm(item.id)
-      if (form.name.trim().length < 2) {
-        toast.warning('Enter the full name of the person receiving the certificate.')
-        return
-      }
-      if (!form.idChecked) {
-        toast.warning("Check the recipient's ID before releasing the certificate.")
+      if (!idUnlocked[item.id]) {
+        toast.warning("Verify the recipient's government ID first (step 1).")
         return
       }
       if (!form.proof) {
@@ -963,27 +962,9 @@ export default function RequestsPage({ readOnly = false }: Props) {
                               canRelease ? (
                                 <fieldset className="space-y-3 rounded-lg border border-slate-200 p-4">
                                   <legend className="px-1 text-base font-semibold text-slate-900">Hand over the signed, dry-sealed certificate</legend>
-                                  <label className="block text-[15px] text-slate-800">
-                                    Received by (full name)
-                                    <input type="text" autoComplete="off" maxLength={150}
-                                      className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-[15px]"
-                                      value={releaseForm(item.id).name}
-                                      onChange={event => setReleaseField(item.id, { name: event.target.value })} />
-                                  </label>
-                                  <label className="block text-[15px] text-slate-800">
-                                    Relationship to the request
-                                    <select className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 text-[15px]"
-                                      value={releaseForm(item.id).relationship}
-                                      onChange={event => setReleaseField(item.id, { relationship: event.target.value as ReleaseRelationship })}>
-                                      {RELEASE_RELATIONSHIPS.map(option => <option key={option} value={option}>{option}</option>)}
-                                    </select>
-                                  </label>
-                                  <label className="flex min-h-11 items-center gap-3 text-[15px] text-slate-800">
-                                    <input type="checkbox" className="h-5 w-5"
-                                      checked={releaseForm(item.id).idChecked}
-                                      onChange={event => setReleaseField(item.id, { idChecked: event.target.checked })} />
-                                    I checked the recipient&apos;s valid ID{releaseForm(item.id).relationship === 'Authorized representative' ? ' and authorization letter' : ''}
-                                  </label>
+                                  <RecipientVerification requestId={item.id}
+                                    onUnlockedChange={unlocked => setIdUnlocked(prev => prev[item.id] === unlocked ? prev : { ...prev, [item.id]: unlocked })} />
+                                  <h4 className="text-base font-semibold text-slate-900">2. Attach proof and record the pickup</h4>
                                   <label className="block text-[15px] text-slate-800">
                                     Proof of pickup (required)
                                     <input type="file" accept=".jpg,.jpeg,.png,.pdf"
@@ -993,8 +974,9 @@ export default function RequestsPage({ readOnly = false }: Props) {
                                       Photo or scan of the signed claim slip or the recipient&apos;s ID. JPG, PNG or PDF, up to {PICKUP_PROOF_MAX_MB} MB.
                                     </span>
                                   </label>
-                                  <button type="button" className="portal-primary-btn min-h-11" disabled={isBusy}
+                                  <button type="button" className="portal-primary-btn min-h-11" disabled={isBusy || !idUnlocked[item.id]}
                                     onClick={() => void updateStatus(item, 'Released')}>Record pickup</button>
+                                  {!idUnlocked[item.id] && <p className="text-sm text-slate-600">Record pickup unlocks after the ID passes verification.</p>}
                                 </fieldset>
                               ) : (
                                 <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">

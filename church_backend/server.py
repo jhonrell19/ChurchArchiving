@@ -32,6 +32,9 @@ from models import (
     CertificateIdentity,
     CertificateStatusHistory,
     CertificateRelease,
+    CertificateIdClaim,
+    CertificateReleaseVerification,
+    CertificateFraudReport,
     MassRecord,
     Announcement,
 )
@@ -42,6 +45,7 @@ from walk_in import validate_walk_in, valid_person_name, approximate_date
 from archive_matching import find_record
 from ocr_fields import detect_certificate_type, parse_official_form_fields
 import paypal_payments
+import recipient_verification
 import youtube_api
 from ai_extract import ai_assist, ai_enabled
 import qrph_payments
@@ -2898,6 +2902,12 @@ def api_create_request():
             if not claim_id:
                 return {"error":"An approved claim matching this account, owner and certificate is required."}, 403
 
+        # The government ID the requester will present at pickup. Staff must match
+        # it at the counter; only the last 4 characters and an HMAC are kept.
+        id_claim, id_claim_error = recipient_verification.validate_claim(
+            data.get("pickupIdType"), data.get("pickupIdNumber"))
+        if id_claim_error:
+            return {"error": id_claim_error}, 400
         identity = None
         proof = None
         if sacrament_type in MAIN_ADMIN_TYPES:
@@ -2981,6 +2991,8 @@ def api_create_request():
 
 
         db.session.add(new_request)
+        db.session.flush()
+        db.session.add(CertificateIdClaim(request_id=new_request.id, **id_claim))
         if identity is not None:
             db.session.flush()
             db.session.add(CertificateIdentity(request_id=new_request.id, fields=identity,
@@ -3436,9 +3448,21 @@ def api_update_request_status(request_id):
                     "error": "Official release requires a verified real cash receipt or live payment."
                 }, 409
 
+            if _open_fraud_report(cert_request.id):
+                return {"error": "This request has an open fraud report. The Main Administrator must resolve it first."}, 409
+            verification = _recent_passed_verification(cert_request.id)
+            if not verification:
+                return {"error": "Verify the recipient's government ID first. Release needs a passed check from the last "
+                                 f"{recipient_verification.VERIFICATION_VALID_MINUTES} minutes."}, 409
+            # The recipient comes from the verified ID, not from free text.
+            data["releasedToName"] = verification.name_on_id
+            data["releasedToRelationship"] = verification.recipient_role
+            data["idChecked"] = True
             release_record, release_error = _physical_release_record(cert_request, data)
             if release_error:
                 return {"error": release_error}, 400
+            release_record.notes = (f"Verified {verification.id_type} ending {verification.id_last4} "
+                                    f"(check #{verification.id})")
             proof_error = _save_pickup_proof(cert_request, request.files.get("proof"))
             if proof_error:
                 db.session.rollback()
@@ -3460,7 +3484,8 @@ def api_update_request_status(request_id):
         if status == "Released":
             db.session.add(release_record)
             action = (f"Released request #{cert_request.id} at the parish office to "
-                      f"{release_record.released_to_relationship.lower()}; ID checked; proof of pickup uploaded")
+                      f"{release_record.released_to_relationship.lower()}; ID verified (check #{verification.id}); "
+                      "proof of pickup uploaded")
         log = AuditLog(
             user=getattr(g, "user_email", None) or "Admin",
             action=action,
@@ -3565,6 +3590,208 @@ def _physical_release_record(cert_request, data):
         notes=notes or None,
         released_by=actor,
     ), None
+
+
+def _open_fraud_report(request_id):
+    return db.session.query(CertificateFraudReport.id).filter_by(request_id=request_id, status="Open").first() is not None
+
+
+def _recent_passed_verification(request_id):
+    from datetime import datetime, timedelta, timezone
+    since = datetime.now(timezone.utc) - timedelta(minutes=recipient_verification.VERIFICATION_VALID_MINUTES)
+    row = (db.session.query(CertificateReleaseVerification)
+           .filter_by(request_id=request_id, passed=True)
+           .order_by(CertificateReleaseVerification.verified_at.desc()).first())
+    if not row or not row.verified_at:
+        return None
+    verified_at = row.verified_at if row.verified_at.tzinfo else row.verified_at.replace(tzinfo=timezone.utc)
+    return row if verified_at >= since else None
+
+
+def _iso(value):
+    return value.isoformat() if value else None
+
+
+def _verification_json(row):
+    return {"id": row.id, "passed": row.passed, "checks": row.checks, "recipientRole": row.recipient_role,
+            "nameOnId": row.name_on_id, "idType": row.id_type, "idLast4": row.id_last4,
+            "verifiedBy": row.verified_by, "verifiedAt": _iso(row.verified_at)}
+
+
+def _fraud_json(row):
+    return {"id": row.id, "requestId": row.request_id, "reason": row.reason, "details": row.details,
+            "reportedBy": row.reported_by, "reportedAt": _iso(row.reported_at), "status": row.status,
+            "resolution": row.resolution, "resolvedBy": row.resolved_by, "resolvedAt": _iso(row.resolved_at)}
+
+
+def _staff_request_or_error(request_id):
+    cert_request = db.session.get(CertificateRequest, request_id)
+    if not cert_request:
+        return None, ({"error": "Request not found."}, 404)
+    if g.user_role == "STAFF" and not staff_can_access_request(cert_request):
+        return None, ({"error": "Forbidden"}, 403)
+    return cert_request, None
+
+
+@app.route("/api/requests/<int:request_id>/verification", methods=["GET"])
+def api_request_verification(request_id):
+    """What Staff need at the counter: the registered ID (type and last 4 only),
+    recent checks, fraud reports and whether release is unlocked."""
+    denied = require_roles("STAFF")
+    if denied:
+        return denied
+    cert_request, error = _staff_request_or_error(request_id)
+    if error:
+        return error
+    claim = db.session.get(CertificateIdClaim, request_id)
+    checks = (db.session.query(CertificateReleaseVerification).filter_by(request_id=request_id)
+              .order_by(CertificateReleaseVerification.verified_at.desc()).limit(10).all())
+    reports = (db.session.query(CertificateFraudReport).filter_by(request_id=request_id)
+               .order_by(CertificateFraudReport.reported_at.desc()).all())
+    unlocked = _recent_passed_verification(request_id)
+    return {
+        "requesterName": cert_request.requester_name,
+        "registeredId": {"idType": claim.id_type, "idLast4": claim.id_last4} if claim else None,
+        "acceptedIds": [{"name": k, "expires": bool(v.get("expires")), "philsys": bool(v.get("philsys"))}
+                        for k, v in recipient_verification.ACCEPTED_IDS.items()],
+        "philsysResults": list(recipient_verification.PHILSYS_RESULTS),
+        "checks": [_verification_json(r) for r in checks],
+        "fraudReports": [_fraud_json(r) for r in reports],
+        "releaseUnlockedBy": unlocked.id if unlocked else None,
+    }, 200
+
+
+@app.route("/api/requests/<int:request_id>/verify-recipient", methods=["POST"])
+def api_verify_recipient(request_id):
+    """Check the presented government ID against the request. Every attempt is
+    stored (append-only) with who checked it; only a passed check unlocks release."""
+    denied = require_roles("STAFF")
+    if denied:
+        return denied
+    from datetime import date as _date
+    cert_request, error = _staff_request_or_error(request_id)
+    if error:
+        return error
+    if cert_request.status != "Ready":
+        return {"error": "Only requests that are Ready for pickup can be verified."}, 409
+    if _open_fraud_report(request_id):
+        return {"error": "This request has an open fraud report. The Main Administrator must resolve it first."}, 409
+    data = request.get_json(silent=True) or {}
+    role = str(data.get("recipientRole") or "")
+    name_on_id = " ".join(str(data.get("nameOnId") or "").split())
+    id_type = str(data.get("idType") or "")
+    if not _valid_person_name(name_on_id):
+        return {"error": "Enter the full name exactly as printed on the ID."}, 400
+    if id_type not in recipient_verification.ACCEPTED_IDS:
+        return {"error": "Choose an accepted government ID."}, 400
+    if role not in recipient_verification.RECIPIENT_ROLES:
+        return {"error": "Choose who is collecting the certificate."}, 400
+    expiry = None
+    if data.get("idExpiry"):
+        try:
+            expiry = _date.fromisoformat(str(data["idExpiry"]))
+        except ValueError:
+            return {"error": "Enter the ID's expiry date from the calendar."}, 400
+    philsys = data.get("philsysResult")
+    if philsys is not None and philsys not in recipient_verification.PHILSYS_RESULTS:
+        return {"error": "Choose the result PhilSys Check showed."}, 400
+    claim_row = db.session.get(CertificateIdClaim, request_id)
+    claim = ({"id_type": claim_row.id_type, "id_last4": claim_row.id_last4, "id_hash": claim_row.id_hash}
+             if claim_row else None)
+    from zoneinfo import ZoneInfo
+    from datetime import datetime as _datetime
+    passed, checks = recipient_verification.evaluate(
+        role=role, name_on_id=name_on_id, id_type=id_type, id_number=data.get("idNumber"),
+        id_expiry=expiry, philsys_result=philsys, requester_name=cert_request.requester_name, claim=claim,
+        requester_id_number=data.get("requesterIdNumber"),
+        authorization_letter=data.get("authorizationLetter") is True,
+        today=_datetime.now(ZoneInfo("Asia/Manila")).date())
+    normalized = recipient_verification.normalize_id_number(data.get("idNumber"))
+    actor = getattr(g, "user_email", None) or f"user:{getattr(g, 'user_id', '')}"
+    row = CertificateReleaseVerification(
+        request_id=request_id, recipient_role=role, name_on_id=name_on_id, id_type=id_type,
+        id_last4=(normalized[-4:] if normalized else "0000"), id_expiry=expiry, philsys_result=philsys,
+        passed=passed, checks=checks, verified_by=actor)
+    db.session.add(row)
+    failed = [c["check"] for c in checks if not c["ok"]]
+    db.session.add(AuditLog(user=actor, action=(
+        f"Recipient ID check for request #{request_id}: " + ("PASSED" if passed else "FAILED (" + ", ".join(failed) + ")")
+        + f"; {id_type} ending {row.id_last4}; collected by {role.lower()}")))
+    db.session.commit()
+    return {"ok": True, **_verification_json(row)}, 200
+
+
+FRAUD_REASONS = ("ID does not match the request", "Suspected fake or altered ID", "Person does not match the ID photo",
+                 "Representative without valid authorization", "Other suspicious behavior")
+
+
+@app.route("/api/requests/<int:request_id>/fraud-report", methods=["POST"])
+def api_report_fraud(request_id):
+    """Staff report suspected fraud at pickup. The request cannot be released
+    until the Main Administrator resolves the report."""
+    denied = require_roles("STAFF")
+    if denied:
+        return denied
+    cert_request, error = _staff_request_or_error(request_id)
+    if error:
+        return error
+    data = request.get_json(silent=True) or {}
+    reason = str(data.get("reason") or "")
+    details = " ".join(str(data.get("details") or "").split())
+    if reason not in FRAUD_REASONS:
+        return {"error": "Choose what happened."}, 400
+    if not 10 <= len(details) <= 1000:
+        return {"error": "Describe what happened in 10 to 1,000 characters (what was presented, what did not match)."}, 400
+    if _open_fraud_report(request_id):
+        return {"error": "This request already has an open fraud report."}, 409
+    actor = getattr(g, "user_email", None) or f"user:{getattr(g, 'user_id', '')}"
+    row = CertificateFraudReport(request_id=request_id, reason=reason, details=details, reported_by=actor)
+    db.session.add(row)
+    db.session.add(AuditLog(user=actor, action=f"Suspected fraud reported for request #{request_id}: {reason}"))
+    db.session.commit()
+    app.logger.warning("Suspected fraud reported for request %s by %s: %s", request_id, actor, reason)
+    return {"ok": True, "report": _fraud_json(row)}, 201
+
+
+def _is_main_admin():
+    return g.user_role == "ADMIN" and str(g.user_id) == os.environ.get("PARISH_SUPER_ADMIN_ID", "")
+
+
+@app.route("/api/fraud-reports", methods=["GET"])
+def api_fraud_reports():
+    denied = require_roles("ADMIN")
+    if denied:
+        return denied
+    if not _is_main_admin():
+        return {"error": "Only the Main Administrator reviews fraud reports."}, 403
+    rows = (db.session.query(CertificateFraudReport)
+            .order_by((CertificateFraudReport.status == "Open").desc(), CertificateFraudReport.reported_at.desc())
+            .limit(200).all())
+    return {"reports": [_fraud_json(r) for r in rows]}, 200
+
+
+@app.route("/api/fraud-reports/<int:report_id>", methods=["PATCH"])
+def api_resolve_fraud_report(report_id):
+    denied = require_roles("ADMIN")
+    if denied:
+        return denied
+    if not _is_main_admin():
+        return {"error": "Only the Main Administrator resolves fraud reports."}, 403
+    from datetime import datetime, timezone
+    row = db.session.get(CertificateFraudReport, report_id)
+    if not row:
+        return {"error": "Report not found."}, 404
+    if row.status != "Open":
+        return {"error": "This report is already resolved."}, 409
+    resolution = " ".join(str((request.get_json(silent=True) or {}).get("resolution") or "").split())
+    if not 10 <= len(resolution) <= 1000:
+        return {"error": "Write the outcome in 10 to 1,000 characters (e.g. reported to barangay/police, false alarm)."}, 400
+    actor = getattr(g, "user_email", None) or f"user:{getattr(g, 'user_id', '')}"
+    row.status, row.resolution, row.resolved_by = "Resolved", resolution, actor
+    row.resolved_at = datetime.now(timezone.utc)
+    db.session.add(AuditLog(user=actor, action=f"Resolved fraud report #{row.id} for request #{row.request_id}"))
+    db.session.commit()
+    return {"ok": True, "report": _fraud_json(row)}, 200
 
 
 @app.route("/api/requests/<int:request_id>/select-record", methods=["PATCH"])

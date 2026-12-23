@@ -8,7 +8,8 @@ from church_backend.certificate_identity import validate_identity
 
 from flask import Flask, g, request
 from sqlalchemy import func, or_
-from church_backend.models import CertificateIdentity, CertificateStatusHistory, CertificateRequest, AuditLog, db
+from church_backend.models import CertificateIdentity, CertificateIdClaim, CertificateStatusHistory, CertificateRequest, AuditLog, db
+from church_backend import recipient_verification
 from test_phase8_certificate_access import load_function
 
 
@@ -29,7 +30,8 @@ class RequestIdentityTests(unittest.TestCase):
         self.addCleanup(imports.stop)
         scope = dict(CertificateIdentity=CertificateIdentity, CertificateStatusHistory=CertificateStatusHistory, request=request, g=g, db=db, func=func, or_=or_,
                      os=os, unicodedata=unicodedata, CertificateRequest=CertificateRequest,
-                     AuditLog=AuditLog,
+                     AuditLog=AuditLog, CertificateIdClaim=CertificateIdClaim,
+                     recipient_verification=recipient_verification,
                      MAIN_ADMIN_TYPES=['baptismal'],
                      require_roles=lambda *roles: None if g.user_role in roles else ({}, 403),
                      current_user_id=lambda: g.user_id, qrph_claim_summary=lambda rid: None, relative_claims_enabled=lambda: False,
@@ -62,10 +64,14 @@ class RequestIdentityTests(unittest.TestCase):
             g.user_email = 'requester@example.invalid'
             g.user_role, g.user_id, g.user_name = self.role, self.uid, 'Ana Sample'
 
-    @patch.dict(os.environ, PARISH_PORTAL_SETTINGS='disabled')
+    @patch.dict(os.environ, PARISH_PORTAL_SETTINGS='disabled', FLASK_INTERNAL_KEY='test-internal-key')
     def test_required_fields_matching_and_legacy(self):
         payload = dict(personName='Ana Sample', purpose='Personal copy', sacramentType='baptismal',
-                       motherFullName='Ana María Dela Cruz', fatherFullName="Emil O’Reyes")
+                       motherFullName='Ana María Dela Cruz', fatherFullName="Emil O’Reyes",
+                       pickupIdType='Postal ID', pickupIdNumber='pid-0000 1234')
+        # The pickup ID is required and must be an accepted government ID.
+        for bad in [{'pickupIdType': None}, {'pickupIdType': 'School ID'}, {'pickupIdNumber': '12'}]:
+            self.assertEqual(self.client.post('/requests', json={**payload, **bad}).status_code, 400, bad)
         # Evaluator-simplified form: approximate baptism date + relationship only.
         payload.update(identity={'baptism':'1990','relationship':'Self'})
         # Email verification happens at account sign-in, never at each request.
@@ -88,6 +94,9 @@ class RequestIdentityTests(unittest.TestCase):
         self.assertEqual(saved.json['request']['motherFullName'], payload['motherFullName'])
         self.assertNotIn('requesterAddress', saved.json['request'])
         # The server-side archive search result is stored for Staff only.
+        claim = db.session.get(CertificateIdClaim, saved.json['request']['id'])
+        self.assertEqual((claim.id_type, claim.id_last4), ('Postal ID', '1234'))
+        self.assertNotIn('00001234', claim.id_hash, 'the full ID number is never stored')
         stored = db.session.get(CertificateIdentity, saved.json['request']['id']).fields
         self.assertEqual(stored['lookupOutcome'], 'none')
         self.assertNotIn('lookupOutcome', saved.json['request']['identity'])

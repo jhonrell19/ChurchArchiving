@@ -166,7 +166,9 @@ class PhysicalReleaseRecordTests(unittest.TestCase):
     def setUp(self):
         from flask import Flask, g, request
         from sqlalchemy.exc import OperationalError, ProgrammingError
-        from church_backend.models import AuditLog, CertificateRelease, CertificateRequest, db
+        from church_backend.models import (AuditLog, CertificateFraudReport, CertificateRelease, CertificateRequest,
+                                           CertificateReleaseVerification, db)
+        from church_backend import recipient_verification
 
         self.models = SimpleNamespace(AuditLog=AuditLog, CertificateRelease=CertificateRelease,
                                       CertificateRequest=CertificateRequest, db=db)
@@ -192,7 +194,17 @@ class PhysicalReleaseRecordTests(unittest.TestCase):
             staff_can_access_request=lambda r: True,
             _payment_is_test_only=lambda r: (r.payment_method or "").upper().startswith("PAYMONGO_TEST"),
             serialize_request=lambda r: {"id": r.id, "status": r.status},
+            CertificateFraudReport=CertificateFraudReport, CertificateReleaseVerification=CertificateReleaseVerification,
+            recipient_verification=recipient_verification,
         )
+        load_function("_open_fraud_report", scope)
+        load_function("_recent_passed_verification", scope)
+        self.Verification, self.Fraud = CertificateReleaseVerification, CertificateFraudReport
+        # A passed counter ID check (the Verify recipient step) unlocks release.
+        db.session.add(CertificateReleaseVerification(
+            request_id=42, recipient_role="Authorized representative", name_on_id="Jose Halimbawa",
+            id_type="Postal ID", id_last4="1234", passed=True, checks=[], verified_by="office@example.invalid"))
+        db.session.commit()
         # Real proof-of-pickup saver, writing to a temporary folder instead of the bucket.
         import os
         import tempfile
@@ -233,15 +245,6 @@ class PhysicalReleaseRecordTests(unittest.TestCase):
         m.db.session.expire_all()
         return m.db.session.get(m.CertificateRequest, 42), m.db.session.get(m.CertificateRelease, 42)
 
-    def test_release_requires_recipient_relationship_and_id_check(self):
-        for body in [{"releasedToName": ""}, {"releasedToName": "M4ria <script>"},
-                     {"releasedToRelationship": "Neighbour"}, {"idChecked": False}, {"idChecked": "yes"}]:
-            with self.subTest(body=body):
-                self.assertEqual(status(self.release(**body)), 400)
-                request_row, release_row = self.stored()
-                self.assertEqual(request_row.status, "Ready")
-                self.assertIsNone(release_row)
-
     def test_release_requires_a_real_proof_of_pickup_file(self):
         for proof in [None, ("proof.exe", self.PNG), ("proof.png", b"not an image"), ("proof.pdf", self.PNG)]:
             with self.subTest(proof=proof and proof[0]):
@@ -251,9 +254,27 @@ class PhysicalReleaseRecordTests(unittest.TestCase):
                 self.assertIsNone(release_row)
         self.assertEqual(self.saved, [])
 
+    def test_release_needs_a_passed_id_check_and_no_open_fraud_report(self):
+        m = self.models
+        m.db.session.query(self.Verification).delete()
+        m.db.session.add(self.Verification(request_id=42, recipient_role="Requester", name_on_id="Maria Halimbawa",
+                                           id_type="Postal ID", id_last4="9999", passed=False, checks=[],
+                                           verified_by="office@example.invalid"))
+        m.db.session.commit()
+        self.assertEqual(status(self.release()), 409, "a failed check never unlocks release")
+        m.db.session.add(self.Verification(request_id=42, recipient_role="Requester", name_on_id="Maria Halimbawa",
+                                           id_type="Postal ID", id_last4="1234", passed=True, checks=[],
+                                           verified_by="office@example.invalid"))
+        m.db.session.add(self.Fraud(request_id=42, reason="Suspected fake or altered ID",
+                                    details="Laminate peeling and photo replaced.", reported_by="office@example.invalid"))
+        m.db.session.commit()
+        self.assertEqual(status(self.release()), 409, "an open fraud report blocks release")
+        self.assertIsNone(self.stored()[1])
+
     def test_release_records_who_received_the_paper(self):
-        self.assertEqual(status(self.release(releasedToName="  Jose   Halimbawa ",
-                                             releasedToRelationship="Authorized representative")), 200)
+        # Name and relationship come from the verified ID, not from typed text.
+        self.assertEqual(status(self.release(releasedToName="Someone Else",
+                                             releasedToRelationship="Requester")), 200)
         request_row, release_row = self.stored()
         self.assertEqual(request_row.status, "Released")
         self.assertEqual(release_row.released_to_name, "Jose Halimbawa")
@@ -261,7 +282,7 @@ class PhysicalReleaseRecordTests(unittest.TestCase):
         self.assertTrue(release_row.id_checked)
         self.assertEqual(release_row.released_by, "office@example.invalid")
         audit = self.models.AuditLog.query.order_by(self.models.AuditLog.id.desc()).first()
-        self.assertIn("ID checked", audit.action)
+        self.assertIn("ID verified (check #", audit.action)
         self.assertIn("proof of pickup uploaded", audit.action)
         self.assertEqual(self.saved, ["uploads/releases/request_42/pickup_proof.png"])
         self.assertEqual(status(self.release()), 400, "a released request cannot be released twice")

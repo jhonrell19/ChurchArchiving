@@ -136,6 +136,10 @@ if (
     return m === 'POST' && ['STAFF'].includes(role)
   }
 
+  if (/^api\/requests\/\d+\/release-proof$/.test(path)) {
+    return m === 'GET' && ['STAFF'].includes(role)
+  }
+
   if (/^api\/requests\/\d+\/release-record$/.test(path)) {
     return m === 'GET' && ['STAFF'].includes(role)
   }

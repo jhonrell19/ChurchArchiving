@@ -1,5 +1,6 @@
 'use client'
 
+import { formatFullDay } from '@/lib/fullDate'
 import { useFeedback } from '@/components/ui/FeedbackProvider'
 import RequestDetails from '@/components/RequestDetails'
 import { certificatePaymentLabel, isConfirmedCertificatePayment, isTestCertificatePayment } from '@/lib/certificatePayment'
@@ -1218,7 +1219,7 @@ if (
 
                           <p className="font-body text-[#7890a6] text-[11px] mt-0.5">
                             Requester: {req.requesterName || 'Unavailable'} · IFI-REQ-{req.id.toString().padStart(4, '0')}
-                            {req.createdAt ? ` · Submitted ${req.createdAt.slice(0, 10)}` : ''}
+                            {req.createdAt ? ` · Submitted ${formatFullDay(req.createdAt)}` : ''}
                           </p>
                         </div>
                       </div>

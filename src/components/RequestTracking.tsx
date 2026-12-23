@@ -43,9 +43,9 @@ const formatManilaTime = (value?: string | null): string | null => {
   const raw = /(?:Z|[+-]\d{2}:\d{2})$/i.test(value) ? value : value + 'Z'
   const date = new Date(raw)
   if (!Number.isFinite(date.getTime())) return null
-  return new Intl.DateTimeFormat('en-PH', {
-    timeZone: 'Asia/Manila',
-    year: 'numeric', month: 'short', day: 'numeric',
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila', weekday: 'long',
+    year: 'numeric', month: 'long', day: 'numeric',
     hour: 'numeric', minute: '2-digit', hour12: true,
   }).format(date) + ' PHT'
 }
@@ -255,7 +255,7 @@ export default function RequestTracking({
             const paidOn = request.paidAt ? new Date(/(?:Z|[+-]\d{2}:\d{2})$/i.test(request.paidAt) ? request.paidAt : request.paidAt + 'Z') : null
             return <OfficialReceiptDialog onClose={() => setReceiptOpen(false)} data={{
               number: String(request.id).padStart(5, '0'),
-              date: paidOn ? new Intl.DateTimeFormat('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium' }).format(paidOn) : '',
+              date: paidOn ? new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', dateStyle: 'long' }).format(paidOn) : '',
               receivedFrom: request.requesterName || '',
               amount: claimed,
               paymentFor: `${label} Certificate`,

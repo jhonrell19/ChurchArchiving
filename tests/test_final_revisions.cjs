@@ -29,3 +29,13 @@ assert.match(report, /'&part='\+part\+'&format=pdf'/)
 const server = read('church_backend/office_reports.py')
 assert.match(server, /part = request\.args\.get\("part", "summary"\)/)
 console.log('PASS no Connecting banner, proof of pickup, full dates, summary-or-list exports')
+
+// 2FA switch: on by default, off only when the server sets STAFF_MFA_MODE=off.
+{
+  const mfa = read('src/lib/staffMfa.ts')
+  assert.match(mfa, /\(process\.env\.STAFF_MFA_MODE \|\| ''\)\.trim\(\)\.toLowerCase\(\) === 'off'/)
+  const login = read('src/app/api/auth/login/route.ts')
+  assert.match(login, /if \(user\.role !== 'USER' && !staffMfaDisabled\(\)\) \{/)
+  assert.match(login, /mfaRequired: true/, 'codes still required when the switch is not off')
+  console.log('PASS staff 2FA stays on unless STAFF_MFA_MODE=off')
+}

@@ -107,3 +107,13 @@ export async function findValidStaffChallenge(token: string | undefined) {
   if (!challenge || challenge.expiresAt.getTime() < Date.now() || challenge.attempts >= 5 || challenge.user.role === 'USER' || (!challenge.user.emailVerified && !supervisorProvisioned(challenge.user)) || !challenge.user.accountEnabled) return null
   return challenge
 }
+
+/**
+ * Staff/Admin authenticator codes are ON unless the server sets STAFF_MFA_MODE=off.
+ * Off is for a demo copy with fictional data only (owner decision, 23 Dec 2026, after
+ * the authenticator phone broke). Remove the setting to require codes again; enrolled
+ * authenticators and recovery codes are kept.
+ */
+export function staffMfaDisabled(): boolean {
+  return (process.env.STAFF_MFA_MODE || '').trim().toLowerCase() === 'off'
+}

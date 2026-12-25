@@ -19,7 +19,7 @@ from flask import (
 
 )
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from docxtpl import DocxTemplate
@@ -35,6 +35,8 @@ from models import (
     CertificateIdClaim,
     CertificateReleaseVerification,
     CertificateFraudReport,
+    CertificateIdDocument,
+    CertificateIdPhotoView,
     MassRecord,
     Announcement,
 )
@@ -42,10 +44,11 @@ from document_templates import generate_official_draft, TemplateNotConfiguredErr
 from certificate_preview import render_preview_png, PreviewUnavailable
 from official_preview import preview_png as official_preview_png
 from walk_in import validate_walk_in, valid_person_name, approximate_date
-from archive_matching import find_record
+from archive_matching import find_record, name_score
 from ocr_fields import detect_certificate_type, parse_official_form_fields
 import paypal_payments
 import recipient_verification
+import id_reader
 import youtube_api
 from ai_extract import ai_assist, ai_enabled
 import qrph_payments
@@ -64,6 +67,7 @@ from types import SimpleNamespace
 
 import base64
 import os
+import uuid
 import posixpath
 import hmac
 import json
@@ -3136,8 +3140,9 @@ def pickup_queue():
 @app.route("/api/requests", methods=["GET"])
 
 def api_get_requests():
-
-
+    cleanup = globals().get("purge_expired_id_photos")
+    if cleanup and getattr(g, "user_role", None) == "STAFF":
+        cleanup()  # rate-limited to every 30 minutes; never raises
 
     try:
 
@@ -3434,6 +3439,10 @@ def api_update_request_status(request_id):
             return {
                 "error": "Select and verify the matching archive record before approving this request."
             }, 400
+        if status == "Approved" and _id_document_required(cert_request):
+            current_id = _latest_id_document(cert_request.id)
+            if not current_id or current_id.review_status != "Accepted":
+                return {"error": "Review and accept the requester's uploaded ID before approving this request."}, 409
 
         if status == "Rejected" and cert_request.payment_status == "Paid":
             return {
@@ -3643,7 +3652,9 @@ def api_request_verification(request_id):
     cert_request, error = _staff_request_or_error(request_id)
     if error:
         return error
-    claim = db.session.get(CertificateIdClaim, request_id)
+    claim = _registered_id(request_id)
+    accepted = _latest_id_document(request_id)
+    accepted = accepted if accepted and accepted.review_status == "Accepted" else None
     checks = (db.session.query(CertificateReleaseVerification).filter_by(request_id=request_id)
               .order_by(CertificateReleaseVerification.verified_at.desc()).limit(10).all())
     reports = (db.session.query(CertificateFraudReport).filter_by(request_id=request_id)
@@ -3651,7 +3662,10 @@ def api_request_verification(request_id):
     unlocked = _recent_passed_verification(request_id)
     return {
         "requesterName": cert_request.requester_name,
-        "registeredId": {"idType": claim.id_type, "idLast4": claim.id_last4} if claim else None,
+        "registeredId": {"idType": claim["id_type"], "idLast4": claim["id_last4"]} if claim else None,
+        "acceptedId": ({"documentId": accepted.id, "idType": accepted.id_type, "idLast4": accepted.id_last4,
+                        "nameOnId": accepted.name_on_id, "idExpiry": accepted.id_expiry.isoformat() if accepted.id_expiry else None,
+                        "hasPhoto": bool(accepted.photo_path)} if accepted else None),
         "acceptedIds": [{"name": k, "expires": bool(v.get("expires")), "philsys": bool(v.get("philsys"))}
                         for k, v in recipient_verification.ACCEPTED_IDS.items()],
         "philsysResults": list(recipient_verification.PHILSYS_RESULTS),
@@ -3695,9 +3709,7 @@ def api_verify_recipient(request_id):
     philsys = data.get("philsysResult")
     if philsys is not None and philsys not in recipient_verification.PHILSYS_RESULTS:
         return {"error": "Choose the result PhilSys Check showed."}, 400
-    claim_row = db.session.get(CertificateIdClaim, request_id)
-    claim = ({"id_type": claim_row.id_type, "id_last4": claim_row.id_last4, "id_hash": claim_row.id_hash}
-             if claim_row else None)
+    claim = _registered_id(request_id)
     from zoneinfo import ZoneInfo
     from datetime import datetime as _datetime
     passed, checks = recipient_verification.evaluate(
@@ -3799,6 +3811,321 @@ def api_resolve_fraud_report(report_id):
     db.session.add(AuditLog(user=actor, action=f"Resolved fraud report #{row.id} for request #{row.request_id}"))
     db.session.commit()
     return {"ok": True, "report": _fraud_json(row)}, 200
+
+# ---------------------------------------------------------------------------
+# Uploaded government ID (combined check, 25 Dec 2026): the parishioner uploads
+# an ID photo, the system reads it, Staff review it (blurred; each reveal logged)
+# before approval, the counter check matches it, and the photo is deleted 7 days
+# after the request is released or rejected.
+# ---------------------------------------------------------------------------
+ID_UPLOAD_SINCE = datetime(2026, 12, 25, tzinfo=timezone.utc)
+ID_PHOTO_MAX_BYTES = 8 * 1024 * 1024
+ID_PHOTO_RETENTION_DAYS = 7
+ID_REJECT_REASONS = ("Photo is blurry or cut off", "ID is expired", "Name does not match the request",
+                     "Not an accepted government ID", "ID looks altered or suspicious", "Other")
+_last_id_purge = {"at": None}
+
+
+def _id_document_required(cert_request):
+    """New online requests need an accepted uploaded ID; walk-ins and older requests do not."""
+    if (cert_request.channel or "online") != "online":
+        return False
+    created = cert_request.created_at
+    if created is None:
+        return False
+    created = created if created.tzinfo else created.replace(tzinfo=timezone.utc)
+    return created >= ID_UPLOAD_SINCE
+
+
+def _latest_id_document(request_id):
+    return (db.session.query(CertificateIdDocument).filter_by(request_id=request_id)
+            .order_by(CertificateIdDocument.uploaded_at.desc(), CertificateIdDocument.id.desc()).first())
+
+
+def _registered_id(request_id):
+    """The ID the counter check matches: the accepted uploaded ID, else the ID
+    typed when requesting (requests from 23-24 Dec), else None."""
+    doc = _latest_id_document(request_id)
+    if doc and doc.review_status == "Accepted":
+        return {"id_type": doc.id_type, "id_last4": doc.id_last4, "id_hash": doc.id_hash}
+    claim = db.session.get(CertificateIdClaim, request_id)
+    if claim:
+        return {"id_type": claim.id_type, "id_last4": claim.id_last4, "id_hash": claim.id_hash}
+    return None
+
+
+def _id_photo_relative(request_id):
+    return f"uploads/releases/request_{int(request_id)}/id_{uuid.uuid4().hex}.jpg"
+
+
+def _store_id_photo(request_id, file):
+    """Validate, re-encode (max 1600 px JPEG, no EXIF/location) and store privately.
+    Returns (relative_path, error)."""
+    from io import BytesIO
+    from PIL import Image, ImageOps
+    if not file or not file.filename:
+        return None, "Upload a clear photo of the front of your ID."
+    extension = os.path.splitext(secure_filename(file.filename))[1].lower()
+    extension = ".jpg" if extension == ".jpeg" else extension
+    if extension not in (".jpg", ".png"):
+        return None, "The ID photo must be a JPG or PNG image."
+    data = file.read(ID_PHOTO_MAX_BYTES + 1)
+    if not data or len(data) > ID_PHOTO_MAX_BYTES:
+        return None, "The ID photo must be 8 MB or smaller."
+    if not document_matches(extension, data[:16]):
+        return None, "The file is not a real JPG or PNG image."
+    try:
+        image = Image.open(BytesIO(data))
+        image = ImageOps.exif_transpose(image).convert("RGB")
+        image.thumbnail((1600, 1600))
+    except Exception:
+        return None, "The ID photo could not be opened. Take a new photo and try again."
+    relative = _id_photo_relative(request_id)
+    physical = backend_storage_path(relative)
+    os.makedirs(os.path.dirname(physical), exist_ok=True)
+    image.save(physical, "JPEG", quality=85)  # saving without exif= drops EXIF, including GPS
+    private_uploads.preserve(relative, physical)
+    return relative, None
+
+
+def _id_document_json(doc, staff=False, requester_name=None):
+    data = {"id": doc.id, "idType": doc.id_type, "idLast4": doc.id_last4,
+            "reviewStatus": doc.review_status, "reviewReason": doc.review_reason,
+            "uploadedAt": _iso(doc.uploaded_at), "photoDeleted": doc.photo_deleted_at is not None}
+    if staff:
+        from zoneinfo import ZoneInfo
+        today = datetime.now(ZoneInfo("Asia/Manila")).date()
+        score = name_score(doc.name_on_id, requester_name or "")
+        data.update({
+            "nameOnId": doc.name_on_id, "idExpiry": doc.id_expiry.isoformat() if doc.id_expiry else None,
+            "expired": bool(doc.id_expiry and doc.id_expiry < today),
+            "nameMatchesRequester": score >= recipient_verification.NAME_MATCH_THRESHOLD,
+            "uploadedBy": doc.uploaded_by, "reviewedBy": doc.reviewed_by, "reviewedAt": _iso(doc.reviewed_at),
+            "hasPhoto": bool(doc.photo_path),
+            "viewedBy": [{"by": v.viewed_by, "at": _iso(v.viewed_at), "purpose": v.purpose} for v in
+                         db.session.query(CertificateIdPhotoView).filter_by(document_id=doc.id)
+                         .order_by(CertificateIdPhotoView.viewed_at.desc()).limit(10)],
+        })
+    return data
+
+
+def purge_expired_id_photos(force=False):
+    """Delete ID photos 7 days after the request was released or rejected, or the
+    ID itself was rejected. Runs at most every 30 minutes, from Staff list loads."""
+    now = datetime.now(timezone.utc)
+    last = _last_id_purge["at"]
+    if not force and last and now - last < timedelta(minutes=30):
+        return 0
+    _last_id_purge["at"] = now
+    cutoff = now - timedelta(days=ID_PHOTO_RETENTION_DAYS)
+    try:
+        rows = (db.session.query(CertificateIdDocument, CertificateRequest)
+                .join(CertificateRequest, CertificateRequest.id == CertificateIdDocument.request_id)
+                .filter(CertificateIdDocument.photo_path.isnot(None)).all())
+    except Exception as ex:  # never block the page that triggered the cleanup
+        db.session.rollback()
+        app.logger.warning("ID photo cleanup skipped: %s", type(ex).__name__)
+        return 0
+    removed = 0
+    for doc, cert in rows:
+        reviewed = doc.reviewed_at if not doc.reviewed_at or doc.reviewed_at.tzinfo else doc.reviewed_at.replace(tzinfo=timezone.utc)
+        changed = cert.updated_at if not cert.updated_at or cert.updated_at.tzinfo else cert.updated_at.replace(tzinfo=timezone.utc)
+        finished = cert.status in ("Released", "Rejected") and changed and changed < cutoff
+        superseded = doc.review_status == "Rejected" and reviewed and reviewed < cutoff
+        if not (finished or superseded):
+            continue
+        try:
+            private_uploads.discard(doc.photo_path, backend_storage_path(doc.photo_path))
+            doc.photo_path, doc.photo_deleted_at = None, now
+            db.session.add(AuditLog(user="system", action=(
+                f"Deleted ID photo #{doc.id} for request #{cert.id} after the {ID_PHOTO_RETENTION_DAYS}-day retention period")))
+            db.session.commit()
+            removed += 1
+        except Exception as ex:
+            db.session.rollback()
+            app.logger.warning("ID photo %s could not be deleted yet: %s", doc.id, ex)
+    return removed
+
+
+@app.route("/api/id-read", methods=["POST"])
+def api_id_read():
+    """Read an ID photo to pre-fill the form. Nothing is stored; the parishioner
+    confirms every value. Numbers are read locally; Gemini sees masked text only."""
+    denied = require_roles("USER")
+    if denied:
+        return denied
+    file = request.files.get("file")
+    if not file or not file.filename:
+        return {"error": "Choose a photo of your ID."}, 400
+    extension = os.path.splitext(secure_filename(file.filename))[1].lower()
+    extension = ".jpg" if extension == ".jpeg" else extension
+    data = file.read(ID_PHOTO_MAX_BYTES + 1)
+    if extension not in (".jpg", ".png") or not data or len(data) > ID_PHOTO_MAX_BYTES \
+            or not document_matches(extension, data[:16]):
+        return {"error": "Use a JPG or PNG photo of your ID, 8 MB or smaller."}, 400
+    import tempfile
+    from io import BytesIO
+    from PIL import Image, ImageOps
+    handle, temp_path = tempfile.mkstemp(suffix=".png")
+    os.close(handle)
+    try:
+        image = ImageOps.exif_transpose(Image.open(BytesIO(data))).convert("RGB")
+        image.save(temp_path, "PNG")
+        text_value = extract_text_from_path(temp_path) or ""
+    except Exception as ex:
+        app.logger.warning("ID read failed: %s", type(ex).__name__)
+        return {"error": "The photo could not be read. Fill in the details yourself."}, 422
+    finally:
+        try:
+            os.remove(temp_path)
+        except OSError:
+            pass
+    import ai_extract
+    result = id_reader.read_id_text(text_value, list(recipient_verification.ACCEPTED_IDS),
+                                    ai_call=ai_extract.call_gemini if ai_extract.ai_enabled() else None)
+    return {"ok": True, **result}, 200
+
+
+@app.route("/api/requests/<int:request_id>/id-document", methods=["GET", "POST"])
+def api_request_id_document(request_id):
+    """Parishioner: upload the ID photo with confirmed details, or see its review.
+    Staff: the uploaded IDs with read details (photo via the logged endpoint)."""
+    denied = require_roles("USER", "STAFF")
+    if denied:
+        return denied
+    cert_request = db.session.get(CertificateRequest, request_id)
+    if not cert_request:
+        return {"error": "Request not found."}, 404
+    if g.user_role == "USER" and cert_request.requester_user_id != current_user_id():
+        return {"error": "Forbidden"}, 403
+    if g.user_role == "STAFF" and not staff_can_access_request(cert_request):
+        return {"error": "Forbidden"}, 403
+    if request.method == "GET":
+        if g.user_role == "STAFF":
+            purge_expired_id_photos()
+        docs = (db.session.query(CertificateIdDocument).filter_by(request_id=request_id)
+                .order_by(CertificateIdDocument.uploaded_at.desc(), CertificateIdDocument.id.desc()).all())
+        staff = g.user_role == "STAFF"
+        return {"required": _id_document_required(cert_request),
+                "rejectReasons": list(ID_REJECT_REASONS) if staff else None,
+                "requesterName": cert_request.requester_name if staff else None,
+                "documents": [_id_document_json(d, staff, cert_request.requester_name) for d in docs]}, 200
+    if g.user_role != "USER":
+        return {"error": "Only the requester uploads their ID."}, 403
+    if cert_request.status in ("Released", "Rejected"):
+        return {"error": "This request is closed."}, 409
+    latest = _latest_id_document(request_id)
+    if latest and latest.review_status in ("Pending", "Accepted"):
+        return {"error": "Your ID is already " + ("waiting for review." if latest.review_status == "Pending" else "accepted.")}, 409
+    if request.form.get("consent") != "true":
+        return {"error": "Agree to the ID privacy notice to continue."}, 400
+    claim, claim_error = recipient_verification.validate_claim(request.form.get("idType"), request.form.get("idNumber"))
+    if claim_error:
+        return {"error": claim_error}, 400
+    name_on_id = " ".join(str(request.form.get("nameOnId") or "").split())
+    if not _valid_person_name(name_on_id):
+        return {"error": "Enter your full name exactly as printed on the ID."}, 400
+    expiry = None
+    if request.form.get("idExpiry"):
+        try:
+            expiry = date.fromisoformat(request.form["idExpiry"])
+        except ValueError:
+            return {"error": "Enter the expiry date from the calendar."}, 400
+    rules = recipient_verification.ACCEPTED_IDS[claim["id_type"]]
+    from zoneinfo import ZoneInfo
+    today = datetime.now(ZoneInfo("Asia/Manila")).date()
+    if rules.get("expires") and not expiry:
+        return {"error": "Enter the expiry date printed on this ID."}, 400
+    if expiry and expiry < today:
+        return {"error": "This ID is expired. Upload a valid government ID."}, 400
+    relative, photo_error = _store_id_photo(request_id, request.files.get("file"))
+    if photo_error:
+        db.session.rollback()
+        return {"error": photo_error}, 400
+    actor = getattr(g, "user_email", None) or f"user:{current_user_id()}"
+    doc = CertificateIdDocument(request_id=request_id, name_on_id=name_on_id, id_expiry=expiry,
+                                photo_path=relative, uploaded_by=actor, **claim)
+    db.session.add(doc)
+    db.session.add(AuditLog(user=actor, action=(
+        f"Uploaded {claim['id_type']} ending {claim['id_last4']} for request #{request_id} (waiting for staff review)")))
+    db.session.commit()
+    return {"ok": True, "document": _id_document_json(doc)}, 201
+
+
+@app.route("/api/id-documents/<int:document_id>/photo", methods=["GET"])
+def api_id_document_photo(document_id):
+    """Staff only. ?view=blur returns a small blurred preview (not logged);
+    the full photo is logged with who opened it and why (review or pickup)."""
+    denied = require_roles("STAFF")
+    if denied:
+        return denied
+    from io import BytesIO
+    from PIL import Image, ImageFilter
+    doc = db.session.get(CertificateIdDocument, document_id)
+    if not doc:
+        return {"error": "ID not found."}, 404
+    cert_request = db.session.get(CertificateRequest, doc.request_id)
+    if not cert_request or not staff_can_access_request(cert_request):
+        return {"error": "Forbidden"}, 403
+    if not doc.photo_path:
+        return {"error": "This ID photo was deleted after the retention period."}, 410
+    physical = readable_upload(doc.photo_path)
+    if not physical or not os.path.isfile(physical):
+        return {"error": "The ID photo is not available."}, 404
+    if request.args.get("view") == "blur":
+        image = Image.open(physical)
+        image.thumbnail((480, 480))
+        image = image.filter(ImageFilter.GaussianBlur(14))
+        out = BytesIO()
+        image.convert("RGB").save(out, "JPEG", quality=60)
+        out.seek(0)
+        response = send_file(out, mimetype="image/jpeg")
+    else:
+        purpose = request.args.get("purpose") if request.args.get("purpose") in ("review", "pickup") else "review"
+        actor = getattr(g, "user_email", None) or f"user:{getattr(g, 'user_id', '')}"
+        db.session.add(CertificateIdPhotoView(document_id=doc.id, viewed_by=actor, purpose=purpose))
+        db.session.add(AuditLog(user=actor, action=f"Viewed ID photo #{doc.id} for request #{doc.request_id} ({purpose})"))
+        db.session.commit()
+        response = send_file(physical, mimetype="image/jpeg")
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
+
+
+@app.route("/api/id-documents/<int:document_id>/review", methods=["POST"])
+def api_review_id_document(document_id):
+    """Staff accept or reject an uploaded ID. Staff must have opened the full photo first."""
+    denied = require_roles("STAFF")
+    if denied:
+        return denied
+    doc = db.session.get(CertificateIdDocument, document_id)
+    if not doc:
+        return {"error": "ID not found."}, 404
+    cert_request = db.session.get(CertificateRequest, doc.request_id)
+    if not cert_request or not staff_can_access_request(cert_request):
+        return {"error": "Forbidden"}, 403
+    if doc.review_status != "Pending":
+        return {"error": "This ID was already reviewed."}, 409
+    actor = getattr(g, "user_email", None) or f"user:{getattr(g, 'user_id', '')}"
+    if not db.session.query(CertificateIdPhotoView.id).filter_by(document_id=doc.id).first():
+        return {"error": "Open the full ID photo (Reveal ID) before deciding."}, 409
+    data = request.get_json(silent=True) or {}
+    decision = data.get("decision")
+    if decision not in ("Accepted", "Rejected"):
+        return {"error": "Choose Accept or Reject."}, 400
+    reason = None
+    if decision == "Rejected":
+        reason = str(data.get("reason") or "")
+        note = " ".join(str(data.get("note") or "").split())[:300]
+        if reason not in ID_REJECT_REASONS:
+            return {"error": "Choose why the ID is rejected."}, 400
+        reason = f"{reason}. {note}" if note else reason
+    doc.review_status, doc.review_reason = decision, reason
+    doc.reviewed_by, doc.reviewed_at = actor, datetime.now(timezone.utc)
+    db.session.add(AuditLog(user=actor, action=(
+        f"{decision} uploaded ID #{doc.id} ({doc.id_type} ending {doc.id_last4}) for request #{doc.request_id}"
+        + (f": {reason}" if reason else ""))))
+    db.session.commit()
+    return {"ok": True, "document": _id_document_json(doc, True, cert_request.requester_name)}, 200
 
 
 @app.route("/api/requests/<int:request_id>/select-record", methods=["PATCH"])

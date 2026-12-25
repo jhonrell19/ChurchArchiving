@@ -187,6 +187,40 @@ def signed_download(relative, expiry_seconds=60):
     )
 
 
+def discard(relative, physical):
+    """Permanently remove a private file (used for ID photos after their retention
+    period). The stored object is deleted only when no other path shares it."""
+    try:
+        if physical and os.path.isfile(physical):
+            os.remove(physical)
+    except OSError:
+        pass
+    if not enabled():
+        return
+    row = db.session.execute(text('SELECT sha256 FROM parish_private.upload_object WHERE logical_path=:p'),
+                             {'p': relative}).first()
+    if not row:
+        return
+    db.session.execute(text('DELETE FROM parish_private.upload_object WHERE logical_path=:p'), {'p': relative})
+    shared = db.session.execute(text('SELECT 1 FROM parish_private.upload_object WHERE sha256=:s LIMIT 1'),
+                                {'s': row.sha256}).first()
+    if shared:
+        return
+    bucket = private_bucket()
+    if storage_provider() == "supabase_rest":
+        url, headers = _rest_object_url(bucket, "parish/" + row.sha256)
+        response = requests.delete(url, headers=headers, timeout=(8, 30), allow_redirects=False)
+        if response.status_code not in (200, 204, 404):
+            raise RuntimeError("Private Storage delete failed (HTTP %s)." % response.status_code)
+    else:
+        client().delete_object(Bucket=bucket, Key='parish/' + row.sha256)
+    cache = Path(os.environ.get('SMART_PARISH_UPLOAD_ROOT') or Path(physical).parent) / '.object-cache' / row.sha256
+    try:
+        cache.unlink()
+    except OSError:
+        pass
+
+
 def readable(relative, physical):
     if not enabled():
         return physical

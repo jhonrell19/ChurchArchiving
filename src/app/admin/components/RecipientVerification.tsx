@@ -13,6 +13,7 @@ type Attempt = { id: number; passed: boolean; checks: Check[]; recipientRole: st
 type Report = { id: number; reason: string; details: string; reportedBy: string; reportedAt: string | null;
   status: 'Open' | 'Resolved'; resolution: string | null; resolvedBy: string | null }
 type Info = { requesterName: string; registeredId: { idType: string; idLast4: string } | null;
+  acceptedId: { documentId: number; idType: string; idLast4: string; nameOnId: string; idExpiry: string | null; hasPhoto: boolean } | null;
   acceptedIds: { name: string; expires: boolean; philsys: boolean }[]; philsysResults: string[];
   checks: Attempt[]; fraudReports: Report[]; releaseUnlockedBy: number | null }
 
@@ -40,6 +41,12 @@ export default function RecipientVerification({ requestId, onUnlockedChange }:
     } catch { setError('Unable to reach the parish system.') }
   }, [requestId])
   useEffect(() => { void load() }, [load])
+  // Pre-fill from the ID Staff already accepted; only the number must be typed from the card.
+  const accepted = info?.acceptedId
+  useEffect(() => {
+    if (!accepted) return
+    setForm(f => f.idType || f.nameOnId ? f : { ...f, idType: accepted.idType, nameOnId: accepted.nameOnId, idExpiry: accepted.idExpiry || '' })
+  }, [accepted])
   const openReport = info?.fraudReports.find(r => r.status === 'Open')
   useEffect(() => { onUnlockedChange(Boolean(info?.releaseUnlockedBy) && !openReport) }, [info, openReport, onUnlockedChange])
 
@@ -95,6 +102,16 @@ export default function RecipientVerification({ requestId, onUnlockedChange }:
           ? <>Registered ID: <b>{info.registeredId.idType}</b> ending <b>{info.registeredId.idLast4}</b>.</>
           : <>No ID was registered with this request (made before 23 Dec 2026); the requester should collect in person.</>}
       </p>
+
+      {info.acceptedId && (
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-[15px] text-slate-800">
+          <p><b>How to check:</b> ask for the card, compare the face with the person, and type the number printed on it.
+            The ID type, name and expiry below come from the ID that staff already accepted.</p>
+          {info.acceptedId.hasPhoto && <a className="mt-2 inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 font-semibold"
+            href={`/api/backend/api/id-documents/${info.acceptedId.documentId}/photo?purpose=pickup`} target="_blank" rel="noopener noreferrer">
+            Open the uploaded ID photo to compare (recorded)</a>}
+        </div>
+      )}
 
       {openReport && (
         <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-[15px] text-red-900">

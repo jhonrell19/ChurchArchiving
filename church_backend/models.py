@@ -346,6 +346,37 @@ class CertificateIdClaim(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
 
 
+class CertificateIdDocument(db.Model):
+    """Government ID photo uploaded with a request, the details read from it and
+    the Staff review. Never deleted; the photo is removed 7 days after the
+    request is released or rejected (deploy/migrations/20261225_id_documents.sql)."""
+    id = db.Column(db.BigInteger().with_variant(db.Integer, "sqlite"), primary_key=True)
+    request_id = db.Column(db.Integer, db.ForeignKey("certificate_request.id"), nullable=False)
+    id_type = db.Column(db.Text, nullable=False)
+    id_last4 = db.Column(db.Text, nullable=False)
+    id_hash = db.Column(db.Text, nullable=False)
+    name_on_id = db.Column(db.Text, nullable=False)
+    id_expiry = db.Column(db.Date)
+    photo_path = db.Column(db.Text)
+    uploaded_by = db.Column(db.Text, nullable=False)
+    uploaded_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
+    review_status = db.Column(db.Text, nullable=False, default="Pending")
+    review_reason = db.Column(db.Text)
+    reviewed_by = db.Column(db.Text)
+    reviewed_at = db.Column(db.DateTime(timezone=True))
+    photo_deleted_at = db.Column(db.DateTime(timezone=True))
+
+
+class CertificateIdPhotoView(db.Model):
+    """Every time Staff reveal an ID photo (append-only)."""
+    id = db.Column(db.BigInteger().with_variant(db.Integer, "sqlite"), primary_key=True)
+    document_id = db.Column(db.BigInteger().with_variant(db.Integer, "sqlite"),
+                            db.ForeignKey("certificate_id_document.id"), nullable=False)
+    viewed_by = db.Column(db.Text, nullable=False)
+    purpose = db.Column(db.Text, nullable=False)
+    viewed_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), nullable=False)
+
+
 class CertificateReleaseVerification(db.Model):
     """One Staff ID check at the counter, passed or failed. Never edited."""
     id = db.Column(db.BigInteger().with_variant(db.Integer, "sqlite"), primary_key=True)

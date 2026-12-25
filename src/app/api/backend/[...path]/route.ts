@@ -33,6 +33,11 @@ function isAllowed(role: Role, method: string, path: string) {
   }
 
   if (/^api\/requests\/\d+\/identity-proof$/.test(path)) return m === 'GET' && ['STAFF'].includes(role)
+  // Uploaded government ID: read (nothing stored), upload/see review, Staff blurred/logged photo and review.
+  if (path === 'api/id-read') return m === 'POST' && role === 'USER'
+  if (/^api\/requests\/\d+\/id-document$/.test(path)) return (m === 'GET' && (role === 'USER' || role === 'STAFF')) || (m === 'POST' && role === 'USER')
+  if (/^api\/id-documents\/\d+\/photo$/.test(path)) return m === 'GET' && role === 'STAFF'
+  if (/^api\/id-documents\/\d+\/review$/.test(path)) return m === 'POST' && role === 'STAFF'
   // Recipient verification at pickup and fraud reports (Flask re-checks roles and scope).
   if (/^api\/requests\/\d+\/verification$/.test(path)) return m === 'GET' && role === 'STAFF'
   if (/^api\/requests\/\d+\/(verify-recipient|fraud-report)$/.test(path)) return m === 'POST' && role === 'STAFF'

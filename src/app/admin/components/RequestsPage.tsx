@@ -11,6 +11,7 @@ import QrphReviewPanel, { type QrphClaim } from './QrphReviewPanel'
 import TestPaymentReconciliationPanel from './TestPaymentReconciliationPanel'
 import WalkInRequestForm from './WalkInRequestForm'
 import RecipientVerification from './RecipientVerification'
+import StaffIdReview from './StaffIdReview'
 import ReleaseRecordSummary, {
   EMPTY_RELEASE_FORM, type ReleaseForm, PICKUP_PROOF_MAX_MB,
 } from './ReleaseRecordSummary'
@@ -164,6 +165,8 @@ export default function RequestsPage({ readOnly = false }: Props) {
   // Who physically receives the signed, dry-sealed certificate at the counter.
   const [releaseForms, setReleaseForms] = useState<Record<number, ReleaseForm>>({})
   const releaseForm = (id: number): ReleaseForm => releaseForms[id] ?? EMPTY_RELEASE_FORM
+  // Requests whose uploaded ID was accepted (or that need none, e.g. older requests).
+  const [idAccepted, setIdAccepted] = useState<Record<number, boolean>>({})
   // Requests whose recipient passed the server-side ID check (Verify recipient).
   const [idUnlocked, setIdUnlocked] = useState<Record<number, boolean>>({})
   const setReleaseField = (id: number, patch: Partial<ReleaseForm>) =>
@@ -798,8 +801,10 @@ export default function RequestsPage({ readOnly = false }: Props) {
                           )}
                         </>
                                 </div>
+                                <StaffIdReview requestId={item.id}
+                                  onAcceptedChange={ok => setIdAccepted(prev => prev[item.id] === ok ? prev : { ...prev, [item.id]: ok })} />
                                 <div className="flex flex-wrap gap-3 border-t border-slate-200 pt-4">
-                                  <button type="button" className="portal-primary-btn" disabled={isBusy || !item.matchedDocumentId}
+                                  <button type="button" className="portal-primary-btn" disabled={isBusy || !item.matchedDocumentId || !idAccepted[item.id]}
                                     onClick={() => void updateStatus(item, 'Approved')}>Approve verified request</button>
                                   <button type="button" className="portal-secondary-btn" disabled={isBusy}
                                     onClick={() => void updateStatus(item, 'Rejected')}>Reject request</button>

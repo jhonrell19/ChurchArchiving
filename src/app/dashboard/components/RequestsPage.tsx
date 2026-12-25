@@ -1,7 +1,9 @@
 'use client'
 
 import { formatFullDay } from '@/lib/fullDate'
-import { PICKUP_ID_TYPES, normalizeIdNumber } from '@/lib/pickupIds'
+import { normalizeIdNumber } from '@/lib/pickupIds'
+import IdUpload, { EMPTY_ID_UPLOAD, idUploadProblem, uploadIdDocument, type IdUploadValue } from '@/components/IdUpload'
+import RequestIdStatus from '@/components/RequestIdStatus'
 import { useFeedback } from '@/components/ui/FeedbackProvider'
 import RequestDetails from '@/components/RequestDetails'
 import { certificatePaymentLabel, isConfirmedCertificatePayment, isTestCertificatePayment } from '@/lib/certificatePayment'
@@ -303,9 +305,8 @@ export default function RequestsPage() {
     isUrgent: false,
   })
 
-  // The government ID the requester will present at pickup; staff must match it.
-  const [pickupIdType, setPickupIdType] = useState('')
-  const [pickupIdNumber, setPickupIdNumber] = useState('')
+  // Government ID photo + details for this request (read automatically, checked by the parishioner).
+  const [idUpload, setIdUpload] = useState<IdUploadValue>(EMPTY_ID_UPLOAD)
   const isSacrament = SACRAMENTAL_TYPES.has(activeType)
   const needsParentNames = isSacrament && activeType !== 'Marriage'
   const [identity, setIdentity] = useState<Record<string,string>>({})
@@ -509,9 +510,10 @@ export default function RequestsPage() {
 
   const handleSubmit = async (askStaff = false) => {
     if (loading) return
-    if (!pickupIdType || !normalizeIdNumber(pickupIdNumber)) {
-      setIdentityMessage('Choose the government ID you will bring at pickup and enter its number.')
-      toast.warning('Choose the government ID you will bring at pickup and enter its number.')
+    const idProblem = idUploadProblem(idUpload)
+    if (idProblem) {
+      setIdentityMessage(idProblem)
+      toast.warning(idProblem)
       return
     }
     if (isSacrament && !lookupFresh) {
@@ -621,8 +623,8 @@ if (
           isUrgent: false,
           recordDateHint: formData.recordDateHint.trim(),
           recordDetails: '',
-          pickupIdType,
-          pickupIdNumber: normalizeIdNumber(pickupIdNumber),
+          pickupIdType: idUpload.idType,
+          pickupIdNumber: normalizeIdNumber(idUpload.idNumber),
         }),
       })
 
@@ -634,9 +636,15 @@ if (
         return
       }
 
+      // The request exists; now attach the ID photo. If that fails, the request
+      // list shows "Upload your ID" so nothing is lost.
+      const newId = Number(data?.request?.id)
+      const idError = Number.isSafeInteger(newId) && newId > 0 ? await uploadIdDocument(newId, idUpload) : 'missing request number'
       clearIdentity()
-      setPickupIdType(''); setPickupIdNumber('')
-      setSuccessMsg(`${activeType} request submitted successfully.`)
+      setIdUpload(EMPTY_ID_UPLOAD)
+      setSuccessMsg(idError
+        ? `${activeType} request submitted, but your ID photo was not uploaded (${idError}). Upload it from My Requests below.`
+        : `${activeType} request submitted. Parish staff will review your ID.`)
 
       setFormData({
         personName: '', motherFullName: '', fatherFullName: '',
@@ -1076,26 +1084,12 @@ if (
             </div>
 
             <fieldset className="mt-6 rounded-lg border border-slate-300 p-4">
-              <legend className="px-1 text-[15px] font-semibold text-slate-900">ID you will present at pickup</legend>
-              <p className="text-[14px] text-slate-700">
-                The parish office will check this exact government ID before releasing the certificate.
-                Only the last 4 characters are stored; the full number is kept as a secure code.
+              <legend className="px-1 text-[15px] font-semibold text-slate-900">Your government ID</legend>
+              <p className="mb-3 text-[14px] text-slate-700">
+                Bring this same ID when you pick up the certificate. Someone collecting for you must bring your
+                signed authorization letter and their own ID.
               </p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className="text-[15px] text-slate-800">Government ID
-                  <select value={pickupIdType} onChange={e => setPickupIdType(e.target.value)} className={inputCls} required>
-                    <option value="">Choose an ID</option>
-                    {PICKUP_ID_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </label>
-                <label className="text-[15px] text-slate-800">ID number
-                  <input value={pickupIdNumber} onChange={e => setPickupIdNumber(e.target.value)} className={inputCls}
-                    autoComplete="off" maxLength={40} required placeholder="As printed on the ID" />
-                </label>
-              </div>
-              <p className="mt-2 text-[14px] text-slate-700">
-                Someone collecting for you must bring your signed authorization letter, their own ID, and your ID number above.
-              </p>
+              <IdUpload value={idUpload} onChange={setIdUpload} />
             </fieldset>
 
             <div className="mt-6 pt-4 border-t border-gold/10 flex flex-col gap-4">
@@ -1281,6 +1275,7 @@ if (
                     </div>
 
                     <details><summary>Request details</summary><RequestDetails request={req} documentType={displayType} /></details>
+                    <RequestIdStatus requestId={req.id} status={req.status} />
 
                     <div className="mt-4 pt-3 border-t border-gold/10 flex items-center justify-between gap-3 flex-wrap">
                       <div>

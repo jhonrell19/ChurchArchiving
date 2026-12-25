@@ -3140,12 +3140,9 @@ def pickup_queue():
 @app.route("/api/requests", methods=["GET"])
 
 def api_get_requests():
-    if getattr(g, "user_role", None) == "STAFF":
-        try:
-            purge_expired_id_photos()  # rate-limited to every 30 minutes
-        except Exception as ex:  # never block the request list
-            db.session.rollback()
-            app.logger.warning("ID photo cleanup skipped: %s", type(ex).__name__)
+    cleanup = globals().get("purge_expired_id_photos")
+    if cleanup and getattr(g, "user_role", None) == "STAFF":
+        cleanup()  # rate-limited to every 30 minutes; never raises
 
     try:
 
@@ -3921,9 +3918,14 @@ def purge_expired_id_photos(force=False):
         return 0
     _last_id_purge["at"] = now
     cutoff = now - timedelta(days=ID_PHOTO_RETENTION_DAYS)
-    rows = (db.session.query(CertificateIdDocument, CertificateRequest)
-            .join(CertificateRequest, CertificateRequest.id == CertificateIdDocument.request_id)
-            .filter(CertificateIdDocument.photo_path.isnot(None)).all())
+    try:
+        rows = (db.session.query(CertificateIdDocument, CertificateRequest)
+                .join(CertificateRequest, CertificateRequest.id == CertificateIdDocument.request_id)
+                .filter(CertificateIdDocument.photo_path.isnot(None)).all())
+    except Exception as ex:  # never block the page that triggered the cleanup
+        db.session.rollback()
+        app.logger.warning("ID photo cleanup skipped: %s", type(ex).__name__)
+        return 0
     removed = 0
     for doc, cert in rows:
         reviewed = doc.reviewed_at if not doc.reviewed_at or doc.reviewed_at.tzinfo else doc.reviewed_at.replace(tzinfo=timezone.utc)

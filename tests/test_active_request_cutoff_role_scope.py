@@ -149,6 +149,21 @@ class ActiveRequestCutoffRoleScopeTests(unittest.TestCase):
                 self.assertEqual(self.ids("USER", PARISHIONER_B), [23])
                 self.assertEqual(self.get("ADMIN", 1).status_code, 403)
 
+    def test_active_and_finished_tabs_split_the_list(self):
+        with patch.dict(os.environ, {SETTING: ""}):
+            active = self.get("STAFF", page=1, status="Active").json
+            self.assertEqual((active["total"], active["pages"]), (22, 3))
+            self.assertEqual({r["status"] for r in active["requests"]}, {"Pending"})
+            finished = self.get("STAFF", page=1, status="Finished").json
+            self.assertEqual((finished["total"], finished["pages"]), (2, 1))
+            self.assertEqual({r["id"] for r in finished["requests"]}, {1, 24})
+            self.assertEqual(finished["counts"], {"Pending": 22, "Released": 2}, "counts cover both tabs")
+            # A request moves to Finished once it is released; latest finished first.
+            db.session.get(CertificateRequest, 10).status = "Released"
+            db.session.commit()
+            self.assertEqual(self.ids("STAFF", page=1, status="Finished")[0], 10)
+            self.assertEqual(self.get("STAFF", page=1, status="Active").json["total"], 21)
+
     # --- Main Admin reporting paths never read the cutoff ------------------
     def test_main_admin_reporting_paths_do_not_reference_cutoff(self):
         pattern = re.compile(r"PARISH_REQUEST_ARCHIVE_THROUGH_ID|_active_request_archive_cutoff")

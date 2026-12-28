@@ -39,3 +39,12 @@ console.log('PASS no Connecting banner, proof of pickup, full dates, summary-or-
   assert.match(login, /mfaRequired: true/, 'codes still required when the switch is not off')
   console.log('PASS staff 2FA stays on unless STAFF_MFA_MODE=off')
 }
+
+// Staff list: finished transactions live in their own tab.
+{
+  const page = read('src/app/admin/components/RequestsPage.tsx')
+  assert.match(page, /const FINISHED_FILTERS: ReqStatus\[\] = \['Finished', 'Released', 'Rejected', 'Cancelled'\]/)
+  assert.match(page, /useState<ReqStatus>\('Active'\)/)
+  assert.match(page, /The request is now in the Finished tab/)
+  console.log('PASS finished requests have their own tab')
+}

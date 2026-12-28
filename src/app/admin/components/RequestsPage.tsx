@@ -22,7 +22,7 @@ import PickupQueue from './PickupQueue'
 import RequestSidePanel from './RequestSidePanel'
 import Pager from '@/components/Pager'
 
-type ReqStatus = 'All' | 'Pending' | 'Approved' | 'Rejected' | 'Ready' | 'Released'
+type ReqStatus = 'Active' | 'Finished' | 'Pending' | 'Approved' | 'Rejected' | 'Ready' | 'Released' | 'Cancelled'
 
 type ArchiveDocument = {
   id: number
@@ -79,7 +79,12 @@ type Props = {
   readOnly?: boolean
 }
 
-const FILTERS: ReqStatus[] = ['All', 'Pending', 'Approved', 'Ready', 'Released', 'Rejected']
+// Two tabs: work still open, and finished transactions (same groups as the API).
+const ACTIVE_FILTERS: ReqStatus[] = ['Active', 'Pending', 'Approved', 'Ready']
+const FINISHED_FILTERS: ReqStatus[] = ['Finished', 'Released', 'Rejected', 'Cancelled']
+const FILTER_LABELS: Partial<Record<ReqStatus, string>> = {
+  Active: 'All active', Finished: 'All finished', Ready: 'Pickup queue (ready)', Released: 'Picked up',
+}
 
 const toDisplayType = (type: string) => {
   switch (type) {
@@ -150,10 +155,17 @@ const releaseFileName = (filepath: string | null) => {
   return normalized.split('/').pop() || 'Release document'
 }
 
+/** "Picked up December 21, 2026" from the recorded status changes. */
+function finishedLabel(item: CertificateRequest) {
+  const label = item.status === 'Released' ? 'Picked up' : item.status
+  const at = item.history?.filter(event => event.status === item.status).at(-1)?.at
+  return at ? `${label} ${formatFullDay(at)}` : label
+}
+
 export default function RequestsPage({ readOnly = false }: Props) {
   const { toast, confirmAction } = useFeedback()
   const [requests, setRequests] = useState<CertificateRequest[]>([])
-  const [filter, setFilter] = useState<ReqStatus>('All')
+  const [filter, setFilter] = useState<ReqStatus>('Active')
   const [activeStep, setActiveStep] = useState<{ requestId: number; step: RequestWorkflowStep } | null>(null)
   const [expandedRequestId, setExpandedRequestId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
@@ -396,9 +408,17 @@ export default function RequestsPage({ readOnly = false }: Props) {
         return
       }
 
+      if (status === 'Released' || status === 'Rejected') {
+        // Done: the request leaves the Active tab, so close its panel and say where it went.
+        setExpandedRequestId(null)
+        setActiveStep(null)
+        toast.success(status === 'Released'
+          ? 'Pickup recorded. The request is now in the Finished tab.'
+          : 'Request rejected. It is now in the Finished tab.')
+      }
       await loadRequests()
       if (status === 'Approved') setActiveStep({ requestId: item.id, step: 'prepare' })
-      if (status === 'Released' || status === 'Ready') setActiveStep({ requestId: item.id, step: 'release' })
+      if (status === 'Ready') setActiveStep({ requestId: item.id, step: 'release' })
     } catch (err) {
       console.warn('Update status error:', err)
       toast.error('Unable to update this request right now.')
@@ -494,7 +514,20 @@ export default function RequestsPage({ readOnly = false }: Props) {
     }
   }
 
-  const filtered = requests.filter(r => filter === 'All' || r.status === filter)
+  const finishedTab = FINISHED_FILTERS.includes(filter)
+  const tabFilters = finishedTab ? FINISHED_FILTERS : ACTIVE_FILTERS
+  const countFor = (status: ReqStatus) => {
+    const group = status === 'Active' ? ACTIVE_FILTERS : status === 'Finished' ? FINISHED_FILTERS : [status]
+    return group.reduce((sum, name) => sum + (counts[name] || 0), 0)
+  }
+  const chooseFilter = (next: ReqStatus) => {
+    if (next === filter) return
+    setPage(1)
+    setFilter(next)
+    setRequests([]) // never show one tab's requests under the other
+    setActiveStep(null)
+    setExpandedRequestId(null)
+  }
 
   const title = 'Requests'
 
@@ -515,7 +548,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
         window.setTimeout(() => document.getElementById('request-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 600)
       }} />
       {!readOnly && (
-        <WalkInRequestForm onCreated={id => { void loadRequests(); setExpandedRequestId(id) }} />
+        <WalkInRequestForm onCreated={id => { if (finishedTab) chooseFilter('Active'); else void loadRequests(); setExpandedRequestId(id) }} />
       )}
       {!readOnly && (
         <details className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-3">
@@ -533,6 +566,19 @@ export default function RequestsPage({ readOnly = false }: Props) {
         </label><button>Search requests</button>
       </form>
 
+      <div role="group" aria-label="Show active or finished requests" className="mb-3 grid grid-cols-2 gap-2 sm:flex">
+        {(['Active', 'Finished'] as const).map(tab => {
+          const selected = finishedTab === (tab === 'Finished')
+          return (
+            <button key={tab} type="button" aria-pressed={selected} onClick={() => { if (!selected) chooseFilter(tab) }}
+              className={`min-h-11 rounded-lg border px-5 text-base font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${selected
+                ? 'border-wine bg-wine text-white' : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'}`}>
+              {tab} ({countFor(tab)})
+            </button>
+          )
+        })}
+      </div>
+
       {/* Keep status selection visible while scrolling long certificate queues. */}
       <div className="sticky top-16 z-20 mb-4 flex flex-wrap items-end justify-between gap-3 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur-sm">
         <label htmlFor="staff-request-status-filter" className="flex min-w-48 flex-col gap-1 text-sm font-semibold text-slate-800">
@@ -541,19 +587,12 @@ export default function RequestsPage({ readOnly = false }: Props) {
             id="staff-request-status-filter"
             aria-label="Filter certificate requests by status"
             value={filter}
-            onChange={event => {
-              setPage(1)
-              setFilter(event.target.value as ReqStatus)
-              setActiveStep(null)
-              setExpandedRequestId(null)
-            }}
+            onChange={event => chooseFilter(event.target.value as ReqStatus)}
             className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 py-2 text-base font-semibold text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600"
           >
-            {FILTERS.map(status => (
+            {tabFilters.map(status => (
               <option key={status} value={status}>
-                {status === 'All' ? 'All requests' : status === 'Ready' ? 'Pickup queue (ready)' : status === 'Released' ? 'Picked up' : status} ({status === 'All'
-                  ? Object.values(counts).reduce((sum, count) => sum + count, 0)
-                  : counts[status] || 0})
+                {FILTER_LABELS[status] || status} ({countFor(status)})
               </option>
             ))}
           </select>
@@ -573,10 +612,11 @@ export default function RequestsPage({ readOnly = false }: Props) {
             update the list in place, so the open request panel stays open and smooth. */}
         {loading && requests.length === 0 ? (
           <EmptyCard icon="ti-loader-2 animate-spin" title="Loading requests..." />
-        ) : filtered.length === 0 ? (
-          <EmptyCard icon="ti-inbox" title="No requests found" />
+        ) : requests.length === 0 ? (
+          <EmptyCard icon="ti-inbox" title={query ? `No ${finishedTab ? 'finished' : 'active'} requests match your search. Check the other tab.`
+            : finishedTab ? 'No finished requests yet' : 'No active requests'} />
         ) : (
-          filtered.map(item => {
+          requests.map(item => {
             const isBusy = busyId === item.id
             const isSearching = searchingId === item.id
             const results = searchResults[item.id] || []
@@ -644,6 +684,7 @@ export default function RequestsPage({ readOnly = false }: Props) {
                       <span className="block font-body text-slate-500 text-sm mt-0.5">
                         {toDisplayType(item.sacramentType)}
                         {item.createdAt ? ` · Submitted ${formatFullDay(item.createdAt)}` : ''}
+                        {finishedTab && ` · ${finishedLabel(item)}`}
                       </span>
                     </span>
                   </span>

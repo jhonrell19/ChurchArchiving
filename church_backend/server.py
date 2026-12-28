@@ -3278,13 +3278,24 @@ def api_get_requests():
             counts = dict(query.with_entities(CertificateRequest.status, func.count(CertificateRequest.id))
                           .group_by(CertificateRequest.status).all())
             status = request.args.get("status", "All")
-            total = sum(counts.values()) if status == "All" else counts.get(status, 0)
+            # Staff tabs: work still open, and transactions that are finished.
+            group = {"Active": ("Pending", "Approved", "Ready"),
+                     "Finished": ("Released", "Rejected", "Cancelled")}.get(status)
+            if group:
+                total = sum(counts.get(name, 0) for name in group)
+            else:
+                total = sum(counts.values()) if status == "All" else counts.get(status, 0)
             page_size = 10   # rows per page; matches Pager's pageSize
             pages = max(1, -(-total // page_size))
             page = min(page, pages)
-            if status != "All":
+            if group:
+                query = query.filter(CertificateRequest.status.in_(group))
+            elif status != "All":
                 query = query.filter_by(status=status)
-            rows = (query.order_by(CertificateRequest.id.desc())
+            newest = [CertificateRequest.id.desc()]
+            if status in ("Finished", "Released", "Rejected", "Cancelled"):
+                newest.insert(0, CertificateRequest.updated_at.desc())  # latest finished first
+            rows = (query.order_by(*newest)
                     .offset((page-1)*page_size).limit(page_size).all())
             meta = {"page": page, "pages": pages, "counts": counts, "total": total}
         else:

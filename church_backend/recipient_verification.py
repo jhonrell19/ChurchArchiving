@@ -8,7 +8,8 @@ the system checks the presented government ID against the request:
    keyed hash (HMAC-SHA256). Full numbers are never stored, only the last 4.
 2. Name connection: the name printed on the ID must match the requester's name
    (fuzzy match, same rules as Find My Record) unless a representative collects,
-   in which case the requester's registered ID number must still match.
+   or parent/guardian, in which case the requester's registered ID number must
+   still match and a letter or proof of relationship must be shown.
 3. Validity: the ID must be an accepted government ID and not expired.
 4. National ID (PhilID / ePhilID): authenticity is checked with PSA's PhilSys
    Check (verify.philsys.gov.ph), which verifies the PSA digital signature in the
@@ -60,7 +61,9 @@ def _key():
 
 
 def id_hash(id_type, number):
-    message = f"{id_type}|{normalize_id_number(number)}".encode()
+    # O/0 and I/1 look alike on cards and OCR mixes them up, so they compare equal.
+    comparable = normalize_id_number(number).translate(str.maketrans("OI", "01"))
+    message = f"{id_type}|{comparable}".encode()
     return hmac.new(_key(), message, hashlib.sha256).hexdigest()
 
 
@@ -107,10 +110,17 @@ def evaluate(*, role, name_on_id, id_type, id_number, id_expiry, philsys_result,
             else f"PhilSys Check: {philsys_result or 'not done'}. Only Verified is accepted.")
 
     score = name_score(name_on_id or "", requester_name or "")
-    if role == "Authorized representative":
-        add("Authorization letter", bool(authorization_letter),
-            "Signed authorization letter from the requester seen" if authorization_letter
-            else "A representative must bring the requester's signed authorization letter")
+    if role in ("Authorized representative", "Parent or guardian"):
+        # Someone else collects with their own ID, so their name will differ. They
+        # must show why they may collect, and know the requester's registered ID.
+        if role == "Authorized representative":
+            add("Authorization letter", bool(authorization_letter),
+                "Signed authorization letter from the requester seen" if authorization_letter
+                else "A representative must bring the requester's signed authorization letter")
+        else:
+            add("Proof of relationship", bool(authorization_letter),
+                "Birth certificate or guardianship document seen" if authorization_letter
+                else "A parent or guardian must bring a birth certificate or guardianship document")
         if claim is None:
             add("Requester's ID matches the request", False,
                 "No ID was registered with this request; the requester must collect in person")
@@ -125,9 +135,10 @@ def evaluate(*, role, name_on_id, id_type, id_number, id_expiry, philsys_result,
             f"Matches {requester_name}" if score >= NAME_MATCH_THRESHOLD
             else f"Name on ID does not match the requester ({requester_name})")
         if claim is None:
-            # Requests made before this feature: the name and validity checks still
-            # apply, and the record says no ID was registered.
-            add("ID matches the request", True, "No ID registered (request made before 23 Dec 2026)")
+            # Walk-ins and requests made before this feature: the name and validity
+            # checks still apply, and the record says no ID was registered.
+            add("ID matches the request", True,
+                "No ID registered (walk-in, or requested before 23 Dec 2026); name and validity checked only")
         else:
             ok = (id_type == claim["id_type"] and bool(normalized)
                   and hmac.compare_digest(id_hash(id_type, normalized), claim["id_hash"]))

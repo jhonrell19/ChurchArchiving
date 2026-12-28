@@ -72,6 +72,24 @@ class RecipientVerificationTests(unittest.TestCase):
         self.assertIn("Requester's ID matches the request",
                       self.failed(self.check(**rep, authorization_letter=True, requester_id_number="N01-23-456789", claim=None)))
 
+    def test_parent_or_guardian_uses_own_id_with_proof_and_requesters_number(self):
+        parent = dict(role="Parent or guardian", name_on_id="Ana Halimbawa", id_type="Postal ID",
+                      id_number="PX55554444", id_expiry=date(2027, 1, 1))
+        self.assertTrue(self.check(**parent, authorization_letter=True, requester_id_number="N01-23-456789")[0])
+        self.assertIn("Proof of relationship", self.failed(self.check(**parent, requester_id_number="N01-23-456789")))
+        self.assertIn("Requester's ID matches the request",
+                      self.failed(self.check(**parent, authorization_letter=True, requester_id_number="N01-23-000000")))
+
+    def test_letter_o_and_zero_compare_equal_but_other_digits_do_not(self):
+        self.assertTrue(self.check(claim=self.claim(number="NO1-23-456789"))[0])
+        self.assertTrue(self.check(claim=self.claim(number="N0I-23-456789"))[0])
+        self.assertFalse(self.check(claim=self.claim(number="N08-23-456789"))[0])
+
+    def test_no_registered_id_note_covers_walk_ins(self):
+        passed, checks = self.check(claim=None)
+        self.assertTrue(passed)
+        self.assertTrue(any("walk-in" in c["detail"] for c in checks))
+
     def test_unlisted_id_is_refused(self):
         self.assertIn("Accepted government ID", self.failed(self.check(id_type="Company ID")))
 

@@ -271,6 +271,15 @@ class PhysicalReleaseRecordTests(unittest.TestCase):
         self.assertEqual(status(self.release()), 409, "an open fraud report blocks release")
         self.assertIsNone(self.stored()[1])
 
+    def test_failed_check_after_a_pass_locks_release_again(self):
+        m = self.models
+        m.db.session.add(self.Verification(request_id=42, recipient_role="Requester", name_on_id="Maria Halimbawa",
+                                           id_type="Postal ID", id_last4="9999", passed=False, checks=[],
+                                           verified_by="office@example.invalid"))
+        m.db.session.commit()
+        self.assertEqual(status(self.release()), 409)
+        self.assertIsNone(self.stored()[1])
+
     def test_release_records_who_received_the_paper(self):
         # Name and relationship come from the verified ID, not from typed text.
         self.assertEqual(status(self.release(releasedToName="Someone Else",

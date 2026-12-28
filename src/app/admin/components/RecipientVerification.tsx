@@ -54,7 +54,9 @@ export default function RecipientVerification({ requestId, onUnlockedChange }:
   if (!info) return <p role="status" className="text-sm text-slate-600">Loading ID verification…</p>
 
   const chosen = info.acceptedIds.find(i => i.name === form.idType)
-  const representative = form.role === 'Authorized representative'
+  const guardian = form.role === 'Parent or guardian'
+  // Anyone collecting for the requester shows a document and the requester's ID number.
+  const representative = guardian || form.role === 'Authorized representative'
   const latest = info.checks[0]
   const set = (patch: Partial<typeof form>) => setForm(f => ({ ...f, ...patch }))
 
@@ -100,7 +102,7 @@ export default function RecipientVerification({ requestId, onUnlockedChange }:
         Requester: <b>{info.requesterName}</b>.{' '}
         {info.registeredId
           ? <>Registered ID: <b>{info.registeredId.idType}</b> ending <b>{info.registeredId.idLast4}</b>.</>
-          : <>No ID was registered with this request (made before 23 Dec 2026); the requester should collect in person.</>}
+          : <>No ID was registered with this request (a walk-in, or requested before 23 Dec 2026); the requester must collect in person.</>}
       </p>
 
       {info.acceptedId && (
@@ -122,7 +124,12 @@ export default function RecipientVerification({ requestId, onUnlockedChange }:
 
       {!openReport && <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-[15px] text-slate-800">Who is collecting
-          <select className={field} value={form.role} onChange={e => set({ role: e.target.value })}>
+          <select className={field} value={form.role} onChange={e => {
+            // Name and ID come from the accepted ID only when the requester collects in person.
+            const own = e.target.value === 'Requester' && accepted
+            set({ role: e.target.value, authorizationLetter: false, requesterIdNumber: '', idNumber: '', philsysResult: '',
+              nameOnId: own ? accepted.nameOnId : '', idType: own ? accepted.idType : '', idExpiry: own ? accepted.idExpiry || '' : '' })
+          }}>
             {ROLES.map(r => <option key={r}>{r}</option>)}
           </select>
         </label>
@@ -153,7 +160,8 @@ export default function RecipientVerification({ requestId, onUnlockedChange }:
         {representative && <>
           <label className="flex min-h-11 items-center gap-3 text-[15px] text-slate-800 sm:col-span-2">
             <input type="checkbox" className="h-5 w-5" checked={form.authorizationLetter} onChange={e => set({ authorizationLetter: e.target.checked })} />
-            I received the requester&apos;s signed authorization letter (attach it as proof of pickup)
+            {guardian ? 'I saw a birth certificate or guardianship document (attach it as proof of pickup)'
+              : 'I received the requester\u2019s signed authorization letter (attach it as proof of pickup)'}
           </label>
           <label className="text-[15px] text-slate-800 sm:col-span-2">Requester&apos;s ID number (from the copy or letter)
             <input className={field} maxLength={40} autoComplete="off" value={form.requesterIdNumber} onChange={e => set({ requesterIdNumber: e.target.value })} />

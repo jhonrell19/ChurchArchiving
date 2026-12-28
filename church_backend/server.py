@@ -3608,10 +3608,10 @@ def _open_fraud_report(request_id):
 def _recent_passed_verification(request_id):
     from datetime import datetime, timedelta, timezone
     since = datetime.now(timezone.utc) - timedelta(minutes=recipient_verification.VERIFICATION_VALID_MINUTES)
-    row = (db.session.query(CertificateReleaseVerification)
-           .filter_by(request_id=request_id, passed=True)
-           .order_by(CertificateReleaseVerification.verified_at.desc()).first())
-    if not row or not row.verified_at:
+    # Only the LATEST check counts: a failed check after a pass locks release again.
+    row = (db.session.query(CertificateReleaseVerification).filter_by(request_id=request_id)
+           .order_by(CertificateReleaseVerification.id.desc()).first())
+    if not row or not row.passed or not row.verified_at:
         return None
     verified_at = row.verified_at if row.verified_at.tzinfo else row.verified_at.replace(tzinfo=timezone.utc)
     return row if verified_at >= since else None
